@@ -69,6 +69,9 @@ class StickerPlayback extends ChangeNotifier {
 
   bool get isPlaying => _state == _State.playing;
 
+  /// Whether [animationTime] stays the same until listeners are notified.
+  bool get isPaused => _state == _State.paused;
+
   /// Whether there is a sound, and it can be played.
   bool get hasSound => _sound != null;
 
@@ -264,6 +267,7 @@ class StickerPlayback extends ChangeNotifier {
     final call = _call;
     _state = _State.recording;
     _setTime(Duration.zero, isMoving: true);
+    notifyListeners();
     var start = now;
     final video = _video;
     if (video != null) {

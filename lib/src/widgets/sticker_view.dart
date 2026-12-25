@@ -19,7 +19,14 @@ class StickerView extends StatefulWidget {
 }
 
 class _StickerViewState extends State<StickerView> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker((_) => _update());
+  /// Waiting for frames that follow faster would skip some of them if the app takes long to draw.
+  static const _minWait = Duration(milliseconds: 50);
+
+  /// Only runs when there may be something new to show, as the whole app is drawn each time it ticks.
+  late final Ticker _ticker = createTicker((_) => _onTick());
+
+  /// Starts [_ticker] once the next frame is due.
+  Timer? _timer;
   ui.ImmutableBuffer? _buffer;
   ui.Codec? _codec;
   bool _isStill = false;
@@ -40,6 +47,7 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
   @override
   void initState() {
     super.initState();
+    widget.playback.addListener(_wake);
     _load();
   }
 
@@ -53,7 +61,7 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
         if (!mounted) return buffer.dispose();
         _buffer = buffer;
         widget.playback.animationDuration = _duration;
-        _ticker.start();
+        _wake();
         return;
       }
     } catch (e) {
@@ -62,9 +70,24 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
     if (mounted) setState(() => _isStill = true);
   }
 
+  /// Whether it's better to look at the time in each frame of the app.
+  bool get _isFast => _nextAt - _shownAt < _minWait;
+
+  /// Updates with the next frame of the app, which only comes once this is visible.
+  void _wake() {
+    _timer?.cancel();
+    if (_buffer != null && !_isStill && !_ticker.isActive) _ticker.start();
+  }
+
+  void _onTick() {
+    // The time may have changed, so this has to look at it again afterwards.
+    if (_isUpdating) return;
+    if (!_isFast || widget.playback.isPaused) _ticker.stop();
+    _update();
+  }
+
   /// Shows the frame of the current time. Frames can only be decoded one after the other.
   Future<void> _update() async {
-    if (_isUpdating) return;
     _isUpdating = true;
     try {
       while (mounted) {
@@ -80,7 +103,15 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
           _disposeNext();
           return;
         }
-        if (_shown != null && widget.playback.animationTime < _nextAt) return;
+        final left = _nextAt - widget.playback.animationTime;
+        if (_shown != null && left > Duration.zero) {
+          if (widget.playback.isPaused) return;
+          if (_isFast) return _wake();
+          _timer?.cancel();
+          // Rounded up, as timers ignore microseconds and would be too early.
+          _timer = Timer(Duration(milliseconds: (left.inMicroseconds / 1000).ceil()), _wake);
+          return;
+        }
         final previous = _shown;
         setState(() => _shown = next.image);
         previous?.dispose();
@@ -121,6 +152,8 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    widget.playback.removeListener(_wake);
+    _timer?.cancel();
     _ticker.dispose();
     _disposeNext();
     _shown?.dispose();
