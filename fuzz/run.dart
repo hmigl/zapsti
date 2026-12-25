@@ -10,7 +10,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-const _package = "de.loicezt.stickers";
+const _package = "io.github.figurinhas.link";
+
+/// Package of the code, which is still the one of the original app.
+const _namespace = "de.loicezt.stickers";
 const _deviceDir = "/data/local/tmp/fuzz";
 const _apk = "build/app/outputs/flutter-apk/app-debug.apk";
 
@@ -259,7 +262,7 @@ class _Session {
 
   Future<bool> _isRunning() async => (await _adb(["shell", "pidof", _package], canFail: true)).trim().isNotEmpty;
 
-  Future<void> _open() => _adb(["shell", "am", "start", "-n", "$_package/.MainActivity"]);
+  Future<void> _open() => _adb(["shell", "am", "start", "-n", "$_package/$_namespace.MainActivity"]);
 
   Future<void> _stopWith(String kind, String details) async {
     _hasCrashed = true;
@@ -301,7 +304,7 @@ class _Session {
         orElse: () => lines.firstWhere((line) => line.contains(RegExp(r"^[\w.$]+(Exception|Error)")), orElse: () => ""),
       );
       final frame = lines.firstWhere(
-        (line) => line.contains("libstickers.so") && line.startsWith("#") || line.startsWith("at $_package"),
+        (line) => line.contains("libstickers.so") && line.startsWith("#") || line.startsWith("at $_namespace"),
         orElse: () => "",
       );
       // Addresses differ each time.
