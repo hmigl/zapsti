@@ -43,8 +43,13 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
                     current = id
                     scope.launch {
                         try {
-                            result.success(withContext(Dispatchers.IO) { download(id, url, directory) }.path)
+                            result.success(withContext(Dispatchers.IO) {
+                                val link = Bench.prepare(context, url)
+                                Bench.options["cancel"]?.let { ms -> Thread { Thread.sleep(ms.toLong()); Bench.log("cancel"); this@LinkDownloader.cancel() }.start() }
+                                download(id, link, directory).also { Bench.log("ready ${it.length()} files=${Bench.files(context)}") }
+                            }.path)
                         } catch (e: Failure) {
+                            Bench.log("error ${e.code} ${e.message?.takeLast(300)}")
                             result.error(e.code, e.message, null)
                         } finally {
                             if (current == id) current = null
@@ -86,6 +91,7 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
             update(id)
             checkCurrent(id)
             directory.mkdirs()
+            if ("fail" in Bench.options && prefs().getString("release", null) == "bundled") throw IOException("ERROR: [bench] 1: Unable to extract")
             val request = YoutubeDLRequest(url)
                 .addOption("--no-playlist")
                 .addOption("--playlist-items", "1")
@@ -102,7 +108,9 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
                 if (current != id || isTooLarge.get()) stop(id)
             }
             val response = try {
-                YoutubeDL.execute(request, id, false) { percent, _, _ ->
+                Bench.log("yt-dlp started release=${prefs().getString("release", null)?.substringAfter("download/")} files=${Bench.files(context)}")
+                    YoutubeDL.execute(request, id, false) { percent, _, line ->
+                    if (line.startsWith("[") && "%" !in line) Bench.log("out $line")
                     if (percent >= 0) scope.launch {
                         if (current == id) channel.invokeMethod("progress", percent / 100.0)
                     }
@@ -126,6 +134,8 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
             throw Failure(reason(e.message ?: ""), e.message)
         }
     }
+
+    private fun prefs() = context.getSharedPreferences("links", Context.MODE_PRIVATE)
 
     private fun checkCurrent(id: String) {
         if (current != id) throw Failure("CANCELLED")
@@ -163,13 +173,16 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("updated", 0) < UPDATE_INTERVAL_MS) return
         try {
+            Bench.log("update started")
             // Redirects to the file of the latest version.
             val release = request(UPDATE_URL) { it.getHeaderField("Location") } ?: throw IOException("No release found")
             if (release != prefs.getString("release", null)) {
                 request(release) { install(id, it) }
                 prefs.edit().putString("release", release).apply()
+                Bench.log("replaced files=${Bench.files(context)}")
             }
             prefs.edit().putLong("updated", now).apply()
+            Bench.log("update finished")
         } catch (e: Exception) {
             if (current == id) Log.w("LinkDownloader", "Couldn't update yt-dlp", e)
         }
