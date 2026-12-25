@@ -93,7 +93,7 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
                 // Only for files whose size is known, and for each part of a stream. The rest is checked below.
                 .addOption("--max-filesize", "$MAX_BYTES")
                 // Stickers are 512 pixels wide, and all devices can decode H.264.
-                .addOption("-S", "res:720,vcodec:h264,acodec:aac")
+                .addOption("-S", if (X.containsMatchIn(url)) "res:720,proto,vcodec:h264,acodec:aac" else "res:720,vcodec:h264,acodec:aac")
                 .addOption("--merge-output-format", "mp4")
                 .addOption("-o", File(directory, "video.%(ext)s").path)
             // Repeated, as cancel does nothing if yt-dlp is just being started.
@@ -223,6 +223,8 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
         const val UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000L
         const val UPDATE_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
         val EXTENSIONS = setOf("mp4", "m4v", "mov", "mkv", "webm", "3gp")
+        /** Doesn't tell the codec of its files, so yt-dlp would get the same video in many small pieces, one by one. */
+        val X = Regex("""^https?://((www|m|mobile)\.)?(x|twitter)\.com/""", RegexOption.IGNORE_CASE)
         val SKIPPED = Regex("does not pass filter|larger than max-filesize")
         val SOURCE = Regex("""^ERROR: \[[^]]+] \S+: """)
         val LINK = Regex("""https?://\S+""")
