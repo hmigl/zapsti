@@ -31,11 +31,23 @@ public:
 
 private:
     std::vector<uint8_t> file;
-    std::vector<uint8_t> canvas, previous, indices;
+    std::vector<uint8_t> canvas, previous;
     size_t position = 0;
 
-    /** Returns how many of the [indices] of [image] could be decoded. */
-    size_t decode(const Image &image);
+    struct Indices {
+        std::vector<uint8_t> pixels;
+        /** How many of them could be decoded. */
+        size_t count;
+    };
 
-    void draw(const Image &image, size_t count);
+    /** Those of the images from [start] on, decoded ahead. */
+    std::vector<Indices> decoded;
+    size_t start = 0;
+
+    void decodeAhead();
+
+    /** Returns how many of the [indices] of [image] could be decoded. */
+    size_t decode(const Image &image, std::vector<uint8_t> &indices) const;
+
+    void draw(const Image &image, const std::vector<uint8_t> &indices, size_t count);
 };

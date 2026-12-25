@@ -8,11 +8,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <new>
 #include <vector>
 
 #include "gif.h"
 #include "sticker_encoder.h"
-#include "src/webp/demux.h"
+#include "webp_animation.h"
 
 #ifdef _WIN32
 #define EXPORT extern "C" __declspec(dllexport)
@@ -147,6 +148,10 @@ Pixels crop(const uint8_t *rgba, int width, int height, const Crop &crop) {
     Pixels result{right - left, bottom - top, {}};
     result.rgba.resize(static_cast<size_t>(result.width) * result.height * 4);
     uint8_t *to = result.rgba.data();
+    for (int y = top; crop.rotation == 0 && y < bottom; y++, to += result.width * 4) {
+        memcpy(to, rgba + (static_cast<size_t>(y) * width + left) * 4, result.width * 4);
+    }
+    if (crop.rotation == 0) return result;
     for (int y = top; y < bottom; y++) {
         for (int x = left; x < right; x++, to += 4) {
             int sourceX = x, sourceY = y;
@@ -311,7 +316,7 @@ EXPORT uint8_t *gif_to_webp(const char *path, const double *edges, int32_t rotat
  * over it, unless it's null.
  */
 EXPORT uint8_t *sticker_add_overlay(const uint8_t *webp, int32_t webpSize, const uint8_t *overlay, int32_t maxBytes,
-                                    TaskState *state, int32_t *size) {
+                                    TaskState *state, int32_t *size) try {
     *size = 0;
     const WebPData data = {webp, static_cast<size_t>(webpSize)};
 
@@ -331,16 +336,9 @@ EXPORT uint8_t *sticker_add_overlay(const uint8_t *webp, int32_t webpSize, const
     WebPDemuxDelete(demuxer);
     const auto isKept = chooseFrames(times, duration);
 
-    WebPAnimDecoderOptions options;
-    if (!WebPAnimDecoderOptionsInit(&options)) return nullptr;
-    options.color_mode = MODE_rgbA; // Premultiplied
-    WebPAnimDecoder *decoder = WebPAnimDecoderNew(&data, &options);
-    WebPAnimInfo info;
-    if (decoder == nullptr || !WebPAnimDecoderGetInfo(decoder, &info)) {
-        WebPAnimDecoderDelete(decoder);
-        return nullptr;
-    }
-    const int width = static_cast<int>(info.canvas_width), height = static_cast<int>(info.canvas_height);
+    WebpAnimation animation(data);
+    const int width = animation.width, height = animation.height;
+    if (width == 0) return nullptr;
 
     StickerEncoder encoder;
     FrameQueue queue(encoder, [&](Pixels &pixels) {
@@ -355,14 +353,14 @@ EXPORT uint8_t *sticker_add_overlay(const uint8_t *webp, int32_t webpSize, const
         }
         return sticker;
     });
-    for (size_t i = 0; i < times.size() && WebPAnimDecoderHasMoreFrames(decoder) && state->cancelled == 0; i++) {
-        uint8_t *pixels;
-        int end;
-        if (!WebPAnimDecoderGetNext(decoder, &pixels, &end)) break;
+    for (size_t i = 0; i < times.size() && state->cancelled == 0; i++) {
+        const uint8_t *pixels = animation.next();
+        if (pixels == nullptr) break;
         if (isKept[i]) queue.add(Pixels{width, height, Bytes(pixels, pixels + width * 4ull * height)}, times[i]);
     }
     queue.flush();
-    WebPAnimDecoderDelete(decoder);
     if (state->cancelled != 0) return nullptr;
     return toResult(encoder.encode(static_cast<int>(std::min(duration, 1e6)), static_cast<size_t>(maxBytes), state), size);
+} catch (const std::bad_alloc &) {
+    return nullptr; // The canvas can be huge
 }

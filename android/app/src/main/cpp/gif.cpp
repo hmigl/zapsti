@@ -3,9 +3,14 @@
 #include <algorithm>
 #include <cstring>
 
+#include "sticker_encoder.h"
+
 namespace {
 
 constexpr int64_t kMaxPixels = 50'000'000;
+
+/** Of the images decoded at once, unless a single one is larger. */
+constexpr size_t kMaxPixelsAhead = 8'000'000;
 
 /** Reads the bytes of an image. They are in blocks that start with their size, the last one is empty. */
 class Blocks {
@@ -34,7 +39,8 @@ private:
 bool Gif::parse(std::vector<uint8_t> bytes) {
     file = std::move(bytes);
     images.clear();
-    position = 0;
+    decoded.clear();
+    position = start = 0;
     const size_t size = file.size();
     const auto word = [&](size_t i) { return file[i] | file[i + 1] << 8; };
     if (size < 13 || (memcmp(file.data(), "GIF87a", 6) != 0 && memcmp(file.data(), "GIF89a", 6) != 0)) return false;
@@ -118,13 +124,30 @@ const uint8_t *Gif::next() {
             }
         }
     }
-    const Image &image = images[position++];
+    if (position == start + decoded.size()) decodeAhead();
+    const Image &image = images[position];
+    const Indices &indices = decoded[position - start];
+    position++;
     if (image.disposal == 3) previous = canvas;
-    draw(image, decode(image));
+    draw(image, indices.pixels, indices.count);
     return canvas.data();
 }
 
-size_t Gif::decode(const Image &image) {
+void Gif::decodeAhead() {
+    start = position;
+    size_t count = 0, pixels = 0;
+    while (start + count < images.size() && count < static_cast<size_t>(threadCount()) * 2) {
+        pixels += static_cast<size_t>(images[start + count].width) * images[start + count].height;
+        if (count > 0 && pixels > kMaxPixelsAhead) break;
+        count++;
+    }
+    decoded.resize(count);
+    parallelFor(static_cast<int>(count), [&](int i) {
+        decoded[i].count = decode(images[start + i], decoded[i].pixels);
+    });
+}
+
+size_t Gif::decode(const Image &image, std::vector<uint8_t> &indices) const {
     const size_t pixelCount = static_cast<size_t>(image.width) * image.height;
     const int colorBits = file[image.data];
     if (pixelCount == 0 || pixelCount > kMaxPixels || colorBits < 1 || colorBits > 8) return 0;
@@ -185,7 +208,7 @@ size_t Gif::decode(const Image &image) {
     return std::min(count, pixelCount);
 }
 
-void Gif::draw(const Image &image, size_t count) {
+void Gif::draw(const Image &image, const std::vector<uint8_t> &indices, size_t count) {
     const size_t paletteEnd = std::min(image.palette + static_cast<size_t>(image.paletteSize) * 3, file.size());
     const int columns = std::min(image.width, width - image.x);
     constexpr int starts[] = {0, 4, 2, 1}, strides[] = {8, 8, 4, 2};

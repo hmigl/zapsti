@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <thread>
 
 #include "src/webp/encode.h"
@@ -16,13 +17,20 @@ int threadCount() {
 
 void parallelFor(int count, const std::function<void(int)> &work) {
     std::atomic<int> next{0};
+    std::atomic<bool> isOutOfMemory{false};
     const auto run = [&] {
-        for (int i = next++; i < count; i = next++) work(i);
+        try {
+            for (int i = next++; i < count; i = next++) work(i);
+        } catch (const std::bad_alloc &) {
+            // Would end the app if it left the thread.
+            isOutOfMemory = true;
+        }
     };
     std::vector<std::thread> threads;
     for (int i = 1; i < std::min(threadCount(), count); i++) threads.emplace_back(run);
     run();
     for (auto &thread: threads) thread.join();
+    if (isOutOfMemory) throw std::bad_alloc();
 }
 
 namespace {
@@ -88,35 +96,39 @@ bool convert(Bytes &rgba, Frame &frame) {
 }
 
 /** Whether no pixel differs by more than [tolerance], and they differ a lot less on average. */
-bool isSimilar(const uint8_t *a, const uint8_t *b, int stride, int size, int tolerance) {
-    int sum = 0, highest = 0;
+template<int size>
+bool isSimilar(const uint8_t *a, const uint8_t *b, int stride, int tolerance) {
+    int sum = 0;
     for (int y = 0; y < size; y++, a += stride, b += stride) {
+        // Bytes, which compilers can vectorize better.
+        uint8_t highest = 0;
         for (int x = 0; x < size; x++) {
-            const int difference = std::abs(a[x] - b[x]);
+            const uint8_t difference = std::max(a[x], b[x]) - std::min(a[x], b[x]);
             sum += difference;
             highest = std::max(highest, difference);
         }
+        if (highest > tolerance || sum * 3 > tolerance * size * size) return false;
     }
-    return highest <= tolerance && sum * 3 <= tolerance * size * size;
+    return true;
 }
 
 bool isBlockSimilar(const Frame &a, const Frame &b, int blockX, int blockY, int tolerance) {
     const int i = (blockY * kStickerSize + blockX) * kBlock;
     if (a.alpha || b.alpha) {
-        bool isTransparent = true;
+        static const Bytes opaque(kBlock, 255);
+        uint8_t highest = 0;
         for (int y = 0; y < kBlock; y++) {
-            for (int x = 0; x < kBlock; x++) {
-                const int j = i + y * kStickerSize + x, alpha = alphaAt(a, j);
-                if (alpha != alphaAt(b, j)) return false;
-                isTransparent = isTransparent && alpha == 0;
-            }
+            const uint8_t *rowA = a.alpha ? a.alpha->data() + i + y * kStickerSize : opaque.data();
+            const uint8_t *rowB = b.alpha ? b.alpha->data() + i + y * kStickerSize : opaque.data();
+            if (memcmp(rowA, rowB, kBlock) != 0) return false;
+            highest = std::max(highest, *std::max_element(rowA, rowA + kBlock));
         }
-        if (isTransparent) return true;
+        if (highest == 0) return true;
     }
     const int j = (blockY * kHalf + blockX) * kBlock / 2;
-    return isSimilar(yOf(a) + i, yOf(b) + i, kStickerSize, kBlock, tolerance)
-           && isSimilar(uOf(a) + j, uOf(b) + j, kHalf, kBlock / 2, tolerance)
-           && isSimilar(vOf(a) + j, vOf(b) + j, kHalf, kBlock / 2, tolerance);
+    return isSimilar<kBlock>(yOf(a) + i, yOf(b) + i, kStickerSize, tolerance)
+           && isSimilar<kBlock / 2>(uOf(a) + j, uOf(b) + j, kHalf, tolerance)
+           && isSimilar<kBlock / 2>(vOf(a) + j, vOf(b) + j, kHalf, tolerance);
 }
 
 /** A frame of the sticker, which only contains what changed. */

@@ -29,7 +29,7 @@ target_compile_definitions(webp-fuzz PUBLIC HAVE_MALLOC_H HAVE_PTHREAD WEBP_USE_
 
 foreach(name gif webp)
     add_executable(fuzz_${name} fuzz_${name}.cpp ${CPP}/gif.cpp ${CPP}/sticker_encoder.cpp
-            ${CPP}/sticker_transcoder.cpp ${CPP}/sticker_player.cpp)
+            ${CPP}/sticker_transcoder.cpp ${CPP}/sticker_player.cpp ${CPP}/webp_animation.cpp)
     target_include_directories(fuzz_${name} PRIVATE ${CPP})
     target_link_libraries(fuzz_${name} webp-fuzz Threads::Threads)
     target_link_options(fuzz_${name} PRIVATE -fsanitize=fuzzer)
