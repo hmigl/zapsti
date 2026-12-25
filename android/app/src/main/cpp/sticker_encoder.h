@@ -26,7 +26,7 @@ struct TaskState {
 
 int threadCount();
 
-/** Calls [work] with each number below [count], on several threads. */
+/** Calls [work] with each number below [count], on several threads. Throws std::bad_alloc if one of them does. */
 void parallelFor(int count, const std::function<void(int)> &work);
 
 /**

@@ -51,7 +51,7 @@ target_compile_options(webp-static PRIVATE
 )
 
 set(CMAKE_CXX_STANDARD 17)
-set(TRANSCODER_SOURCES gif.cpp sticker_encoder.cpp sticker_transcoder.cpp)
+set(TRANSCODER_SOURCES gif.cpp sticker_encoder.cpp sticker_transcoder.cpp webp_animation.cpp)
 
 if(NOT ANDROID)
     # Only what doesn't depend on Android, for the tests. See test/native.dart.

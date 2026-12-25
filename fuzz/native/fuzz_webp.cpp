@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "common.h"
+#include "webp_animation.h"
 
 // The types only matter to sticker_player.cpp.
 extern "C" {
@@ -48,6 +49,26 @@ void play(const char *path, int frames, int size) {
     for (void *player: players) sticker_player_delete(player);
 }
 
+void compareWithLibwebp(const WebPData &webp) {
+    WebPAnimDecoderOptions options;
+    WebPAnimDecoderOptionsInit(&options);
+    options.color_mode = MODE_rgbA;
+    WebPAnimDecoder *decoder = WebPAnimDecoderNew(&webp, &options);
+    WebpAnimation animation(webp);
+    check((decoder == nullptr) == (animation.width == 0), "the same files can be read");
+    if (decoder == nullptr) return;
+    uint8_t *expected;
+    int end;
+    while (WebPAnimDecoderGetNext(decoder, &expected, &end)) {
+        const uint8_t *pixels = animation.next();
+        check(pixels != nullptr, "the same frames can be decoded");
+        check(memcmp(pixels, expected, static_cast<size_t>(animation.width) * animation.height * 4) == 0,
+              "frames are the same as those of libwebp");
+    }
+    check(animation.next() == nullptr, "the animation ends where that of libwebp does");
+    WebPAnimDecoderDelete(decoder);
+}
+
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -61,6 +82,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     // Large ones are just slow.
     if (pixels * frames > 1'000'000) return 0;
 
+    compareWithLibwebp(webp);
     Choices choices(data, size);
     play(writeInput(data, size), std::min(frames + 1, 8), choices.number(1, 200));
 
