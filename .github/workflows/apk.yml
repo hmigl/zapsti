@@ -17,14 +17,25 @@ jobs:
           distribution: zulu
           java-version: '17'
       - uses: subosito/flutter-action@v2
+        id: flutter
         with:
           channel: stable
           cache: true
+      # Starts over with each version of Flutter, so that the cache doesn't keep growing.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ steps.flutter.outputs.VERSION }}-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-${{ steps.flutter.outputs.VERSION }}-
       - run: flutter pub get
       - run: echo 'String fontsKey = "";' > lib/src/api_keys.dart
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Build APKs
         run: flutter build apk --release --split-per-abi --target-platform=android-arm64,android-arm
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true
       - name: Upload the APK for most phones
         uses: actions/upload-artifact@v4
         with:
