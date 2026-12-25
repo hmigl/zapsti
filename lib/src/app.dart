@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:share_handler/share_handler.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/data/batch_import.dart';
 import 'package:stickers/src/data/link_download.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
@@ -286,10 +286,7 @@ class StickersAppState extends State<StickersApp> {
     final path = media.attachments!.first!.path;
     final Uint8List cropped;
     try {
-      final img = await decodeImageFromList(await File(path).readAsBytes());
-      final cropRect = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
-      img.dispose();
-      cropped = await cropStickerFile(cropRect, path, 0);
+      cropped = await prepareUncroppedSticker(path);
     } catch (e) {
       debugPrint("Couldn't add $path: $e");
       final navigator = await _waitForNavigator();
