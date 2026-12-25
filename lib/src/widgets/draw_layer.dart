@@ -35,7 +35,25 @@ class Stroke {
   final double width;
   List<Offset> points = [];
 
+  final _path = Path();
+
+  /// How many of the [points] are in [_path].
+  int _pathPoints = 0;
+
   Stroke(this.color, this.width);
+
+  /// The [points] as a single line, which is a lot cheaper to draw than one per point.
+  ///
+  /// Only those added since the last time are added to it, so the others must not change.
+  Path get path {
+    for (; _pathPoints < points.length; _pathPoints++) {
+      final Offset(:dx, :dy) = points[_pathPoints];
+      if (_pathPoints == 0) _path.moveTo(dx, dy);
+      // Also to the first one, so that a single point is a dot.
+      _path.lineTo(dx, dy);
+    }
+    return _path;
+  }
 
   static Stroke fromJson(Map<String, dynamic> json) {
     Stroke s = Stroke(
@@ -77,15 +95,24 @@ class DrawingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    Paint paint = Paint();
-    paint.strokeCap = StrokeCap.round;
+    // Strokes are in the coordinates of the sticker.
+    canvas.scale(scaleFactor);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
     for (final stroke in strokes) {
-      paint.color = stroke.color;
-      paint.strokeWidth = stroke.width * scaleFactor;
       if (stroke.points.isEmpty) continue;
+      paint.color = stroke.color;
+      paint.strokeWidth = stroke.width;
+      if (stroke.color.a == 1) {
+        canvas.drawPath(stroke.path, paint);
+        continue;
+      }
+      // The parts of a translucent stroke add up where they overlap. The color picker returns such colors at the edges.
       Offset last = stroke.points.first;
       for (final point in stroke.points) {
-        canvas.drawLine(last * scaleFactor, point * scaleFactor, paint);
+        canvas.drawLine(last, point, paint);
         last = point;
       }
     }
