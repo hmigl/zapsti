@@ -22,7 +22,6 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: echo 'String fontsKey = "";' > lib/src/api_keys.dart
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Build APKs
         run: flutter build apk --release --split-per-abi --target-platform=android-arm64,android-arm
       - name: Upload the APK for most phones
@@ -35,5 +34,17 @@ jobs:
         with:
           name: zapsti-arm32
           path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
-      # Last, so that a failing test doesn't prevent trying the app.
+
+  # On its own, so that it doesn't slow down the build and a failing test doesn't prevent trying the app.
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: echo 'String fontsKey = "";' > lib/src/api_keys.dart
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test test/link_download_test.dart
