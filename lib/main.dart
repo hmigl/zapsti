@@ -1,66 +1,22 @@
 import 'dart:io';
 
-import 'package:dynamic_color/dynamic_color.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:stickers/src/data/load_store.dart';
-import 'package:stickers/src/data/sticker_previews.dart';
-import 'package:stickers/src/data/storage.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
 
-import 'src/app.dart';
+import 'bench/bench.dart';
 import 'src/settings/settings.dart';
 
 void main() async {
-  Stopwatch sw = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-
-  // Doesn't need the directories.
-  List<Future> tasks = [Settings.load().then((value) => settings = value)];
-
+  settings = await Settings.load();
   await createDirs();
-
-  LicenseRegistry.addLicense(() async* {
-    final license = await rootBundle.loadString('assets/fonts/OFL.txt');
-    yield LicenseEntryWithLineBreaks(
-      ['Google fonts'],
-      'SIL Open Font License\n\n$license',
-    );
-  });
-
-  tasks.add(StickerPreviews.load());
-
-  // Nothing writes to the caches before the app is started.
-  tasks.add(clearSessionCaches());
-
-  tasks.add(getPacks().then((value) async {
-    packs = value;
-    debugPrint("Added packs");
-    await scheduleCleanUp();
-  }));
-
-  tasks.add(FontsRegistry.init());
-
-  await Future.wait(tasks);
-
-  // Everything the first frame doesn't need, as it would delay it.
-  WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
-    PackageInfo.fromPlatform().then((result) => info = result);
-    // It's okay that the fonts aren't loaded right away, as text is laid out again when they are.
-    FontsRegistry.loadInstalled();
-    clearStaleTemporaryFiles();
-  });
-
-  debugPrint("Startup: ${sw.elapsedMilliseconds}ms");
-
-  runApp(DynamicColorBuilder(
-    builder: (lightDynamic, darkDynamic) => StickersApp(lightDynamic: lightDynamic, darkDynamic: darkDynamic),
-  ));
+  packs = [];
+  await FontsRegistry.init();
+  await runBench();
+  await finishBench();
+  exit(0);
 }
 
 /// Creates the directory structure for the app to function

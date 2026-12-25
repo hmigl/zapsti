@@ -914,8 +914,9 @@ class _EditPageState extends State<EditPage> {
       _brushPos = Offset(_brushPos.dx + translationDeltaMatrix.row0.w, _brushPos.dy + translationDeltaMatrix.row1.w);
       final painter = (_layers.last as DrawLayer).painter;
       painter.strokes.last.points.add(_brushPos / scaleFactor);
+      // Nothing else on the page depends on the points, and rebuilding it takes longer than drawing them.
       painter.repaint();
-      setState(() {});
+      if (benchOld) setState(() {});
       return;
     }
 

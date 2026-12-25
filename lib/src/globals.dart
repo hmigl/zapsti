@@ -31,6 +31,9 @@ late Settings settings;
 StickerPacksPageState? homeState;
 PackageInfo? info;
 
+/// Only in this benchmark: whether to use the code of main.
+bool benchOld = false;
+
 final List<Color> colors = [
   Colors.pink,
   Colors.red,

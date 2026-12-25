@@ -63,6 +63,8 @@ class MainActivity : FlutterFragmentActivity() {
         super.onCreate(savedInstanceState)
         // Flutter also does it, but in a way that isn't recognized by the Play Console, which shows a warning.
         enableEdgeToEdge()
+        // Only for this window, while the benchmark is shown.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -105,6 +107,14 @@ class MainActivity : FlutterFragmentActivity() {
         sound = SoundChannels(this, flutterEngine.dartExecutor.binaryMessenger, scope)
         links = LinkDownloader(this, flutterEngine.dartExecutor.binaryMessenger, scope)
         KeyboardGifInput(this, flutterEngine.dartExecutor.binaryMessenger, scope)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bench").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "log" -> android.util.Log.i("ZapstiBench", call.arguments as String)
+                "finish" -> finishAndRemoveTask()
+            }
+            result.success(null)
+        }
 
         // 1. Setup the MethodChannel to receive commands from Flutter
         MethodChannel(
