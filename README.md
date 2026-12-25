@@ -1,13 +1,13 @@
-# Figurinhas
+# Zapsti
 
 Versão modificada do [Stickers](https://github.com/lolocomotive/stickers), de lolocomotive, sob a mesma licença
 (GPL-3.0). Alterada em dezembro de 2026 para criar figurinhas a partir de links.
 
-**O que muda:** no X, Instagram, YouTube ou outro app, toque em *Compartilhar* e escolha *Figurinhas*. O vídeo é baixado
+**O que muda:** no X, Instagram, YouTube ou outro app, toque em *Compartilhar* e escolha *Zapsti*. O vídeo é baixado
 no próprio celular com [yt-dlp](https://github.com/yt-dlp/yt-dlp), usando
 [youtubedl-android](https://github.com/yausername/youtubedl-android), e abre na tela de corte, com o som.
 
-**APK:** a cada push, o GitHub compila o app em *Actions > APK*. O arquivo `figurinhas-arm64` serve para a maioria dos
+**APK:** a cada push, o GitHub compila o app em *Actions > APK*. O arquivo `zapsti-arm64` serve para a maioria dos
 celulares. A chave em `android/app/debug.keystore` é pública e só serve para uso próprio, não para a Play Store.
 
 Abaixo, o README original.

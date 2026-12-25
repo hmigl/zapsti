@@ -28,12 +28,12 @@ jobs:
       - name: Upload the APK for most phones
         uses: actions/upload-artifact@v4
         with:
-          name: figurinhas-arm64
+          name: zapsti-arm64
           path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
       - name: Upload the APK for old 32-bit phones
         uses: actions/upload-artifact@v4
         with:
-          name: figurinhas-arm32
+          name: zapsti-arm32
           path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
       # Last, so that a failing test doesn't prevent trying the app.
       - run: flutter test test/link_download_test.dart
