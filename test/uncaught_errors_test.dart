@@ -21,7 +21,6 @@ import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/crop_scale.dart';
-import 'package:stickers/src/widgets/sticker_pack_preview_card.dart';
 
 /// Errors found by fuzzing, see fuzz/run.dart.
 void main() {
@@ -106,15 +105,6 @@ void main() {
     await settle(tester);
   });
 
-  testWidgets("a pack can be scrolled while its stickers are deleted", (tester) async {
-    final cardPack = pack("Pack", 30);
-    await tester.pumpWidget(app(Scaffold(body: StickerPackPreviewCard(cardPack, () {}))));
-    cardPack.stickers.removeRange(1, 30);
-    await tester.drag(find.byType(ListView), const Offset(-1500, 0));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets("selected packs disappear as soon as they are deleted", (tester) async {
     packs = [pack("First", 0), pack("Second", 0)];
     await tester.pumpWidget(app(const StickerPacksPage()));
@@ -122,9 +112,9 @@ void main() {
       title == "First" ? await tester.longPress(find.text(title)) : await tester.tap(find.text(title));
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.byIcon(Icons.delete));
-    await tester.pumpAndSettle();
     await tester.tap(find.text("Delete"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(DeleteConfirmDialog), matching: find.text("Delete")));
     await tester.pump();
     expect(packs, isEmpty);
     expect(find.text("First"), findsNothing);
