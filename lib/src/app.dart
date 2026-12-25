@@ -57,6 +57,8 @@ class StickersAppState extends State<StickersApp> {
       homeState?.update();
     }
     handler.sharedMediaStream.listen((SharedMedia media) async {
+      // Its dialog is about to be closed, and its video would open on top of what is shared now.
+      LinkDownload.cancel();
       navigatorKey.currentState!.pushNamedAndRemoveUntil('/', (Route<dynamic> route) => false);
       if (!mounted) return;
       debugPrint("Media Stream received");

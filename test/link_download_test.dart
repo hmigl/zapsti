@@ -102,6 +102,35 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.byType(ErrorDialog), findsNothing);
   });
+
+  testWidgets("sharing something else cancels the download", (tester) async {
+    final calls = <String>[];
+    final download = Completer<Object?>();
+    late String directory;
+    messenger.setMockMethodCallHandler(channel, (call) {
+      calls.add(call.method);
+      if (call.method != "download") return null;
+      directory = (call.arguments as Map)["directory"];
+      return download.future;
+    });
+    await tester.pumpWidget(const StickersApp());
+    await settle(tester);
+    handler.shared.add(SharedMedia(content: "https://x.com/a/status/1"));
+    await settle(tester);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    handler.shared.add(SharedMedia(content: "sem link"));
+    await settle(tester);
+    expect(calls, ["download", "cancel"]);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+
+    // Even if it was too late to stop it.
+    download.complete("$directory/video.mp4");
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SelectPackPage), findsNothing);
+    expect(find.byType(ErrorDialog), findsNothing);
+  });
 }
 
 class _ShareHandler extends ShareHandlerPlatform {
