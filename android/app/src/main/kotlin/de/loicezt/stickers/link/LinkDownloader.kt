@@ -17,14 +17,19 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.fixedRateTimer
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /** Downloads the videos of links with yt-dlp, one at a time. */
 class LinkDownloader(context: Context, messenger: BinaryMessenger, private val scope: CoroutineScope) {
     private class Failure(val code: String, message: String? = null) : Exception(message)
 
     private val context = context.applicationContext
+    private val prefs = this.context.getSharedPreferences("links", Context.MODE_PRIVATE)
     private val channel = MethodChannel(messenger, "de.loicezt.stickers/links")
 
     /** The running download. The others were cancelled. */
@@ -78,12 +83,33 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
         }
     }
 
+    /** Only waits for an update of yt-dlp if the installed one is unlikely to work, or didn't. */
     private fun download(id: String, url: String, directory: File): File {
-        val isTooLarge = AtomicBoolean()
         try {
             YoutubeDL.init(context)
             FFmpeg.init(context)
-            update(id)
+        } catch (e: Exception) {
+            Log.w("LinkDownloader", "Couldn't prepare yt-dlp", e)
+            throw Failure("FAILED", e.message)
+        }
+        if (isUpdateDue() && isOutdated()) waitForUpdate(id)
+        val release = release()
+        try {
+            return fetch(id, url, directory)
+        } catch (e: Failure) {
+            if (e.code !in MAYBE_OUTDATED) throw e
+            if (isUpdateDue() || isOutdated()) waitForUpdate(id)
+            checkCurrent(id)
+            if (release() == release) throw e
+            return fetch(id, url, directory)
+        } finally {
+            if (isUpdateDue()) startUpdate()
+        }
+    }
+
+    private fun fetch(id: String, url: String, directory: File): File {
+        val isTooLarge = AtomicBoolean()
+        try {
             checkCurrent(id)
             directory.mkdirs()
             val request = YoutubeDLRequest(url)
@@ -102,9 +128,11 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
                 if (current != id || isTooLarge.get()) stop(id)
             }
             val response = try {
-                YoutubeDL.execute(request, id, false) { percent, _, _ ->
-                    if (percent >= 0) scope.launch {
-                        if (current == id) channel.invokeMethod("progress", percent / 100.0)
+                RUNNING.read {
+                    YoutubeDL.execute(request, id, false) { percent, _, _ ->
+                        if (percent >= 0) scope.launch {
+                            if (current == id) channel.invokeMethod("progress", percent / 100.0)
+                        }
                     }
                 }
             } finally {
@@ -152,47 +180,62 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
         }
     }
 
+    private fun release() = prefs.getString("release", null)
+
+    /** Failed checks count too, for less long, as they can take a while. */
+    private fun isUpdateDue(): Boolean = !isRecent("updated", UPDATE_INTERVAL_MS) && !isRecent("tried", RETRY_INTERVAL_MS)
+
+    private fun isOutdated(): Boolean = !isRecent("updated", MAX_AGE_MS)
+
+    /** The clock can have been changed since. */
+    private fun isRecent(key: String, ms: Long) = System.currentTimeMillis() - prefs.getLong(key, 0) in 0..<ms
+
+    private fun waitForUpdate(id: String) {
+        val update = startUpdate()
+        val end = System.nanoTime() + MAX_WAIT_MS * 1_000_000
+        while (current == id && !update.isDone && System.nanoTime() < end) Thread.sleep(50)
+    }
+
+    /** Returns the running one if there is one. */
+    private fun startUpdate(): FutureTask<Unit> = synchronized(RUNNING) {
+        updating?.takeIf { !it.isDone } ?: FutureTask { update() }.also {
+            updating = it
+            Thread(it).start()
+        }
+    }
+
     /**
      * Sites change often, and the yt-dlp that comes with the library soon stops working.
      *
      * Not done with [YoutubeDL.updateYoutubeDL], which can wait forever for the network and blocks [YoutubeDL.init]
      * meanwhile.
      */
-    private fun update(id: String) {
-        val prefs = context.getSharedPreferences("links", Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong("updated", 0) < UPDATE_INTERVAL_MS) return
+    private fun update() {
+        prefs.edit().putLong("tried", System.currentTimeMillis()).apply()
         try {
             // Redirects to the file of the latest version.
             val release = request(UPDATE_URL) { it.getHeaderField("Location") } ?: throw IOException("No release found")
-            if (release != prefs.getString("release", null)) {
-                request(release) { install(id, it) }
+            if (release != release()) {
+                request(release) { install(it) }
                 prefs.edit().putString("release", release).apply()
             }
-            prefs.edit().putLong("updated", now).apply()
+            prefs.edit().putLong("updated", System.currentTimeMillis()).apply()
         } catch (e: Exception) {
-            if (current == id) Log.w("LinkDownloader", "Couldn't update yt-dlp", e)
+            Log.w("LinkDownloader", "Couldn't update yt-dlp", e)
         }
     }
 
-    private fun install(id: String, connection: HttpURLConnection) {
+    private fun install(connection: HttpURLConnection) {
         val directory = File(File(context.noBackupFilesDir, YoutubeDL.baseName), YoutubeDL.ytdlpDirName)
-        val file = File.createTempFile("update", null, directory)
+        // Always the same one, as it stays there if the app is stopped.
+        val file = File(directory, "update")
         try {
             connection.instanceFollowRedirects = true
-            connection.inputStream.use { input ->
-                file.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        checkCurrent(id)
-                        output.write(buffer, 0, count)
-                    }
-                }
+            connection.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+            // Replaced at once, so a partial file is never used, and not while yt-dlp still reads the previous one.
+            RUNNING.write {
+                if (!file.renameTo(File(directory, YoutubeDL.ytdlpBin))) throw IOException("Couldn't replace yt-dlp")
             }
-            // Replaced at once, so a partial file is never used.
-            if (!file.renameTo(File(directory, YoutubeDL.ytdlpBin))) throw IOException("Couldn't replace yt-dlp")
         } finally {
             file.delete()
         }
@@ -218,10 +261,18 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
     }
 
     private companion object {
+        /** Read while yt-dlp runs, written to replace it. */
+        val RUNNING = ReentrantReadWriteLock()
+        private var updating: FutureTask<Unit>? = null
+
         const val MAX_SECONDS = 600
         const val MAX_BYTES = 200 * 1024 * 1024L
         const val UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000L
+        const val RETRY_INTERVAL_MS = 60 * 60 * 1000L
+        const val MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000L
+        const val MAX_WAIT_MS = 30_000L
         const val UPDATE_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+        val MAYBE_OUTDATED = setOf("FAILED", "NO_VIDEO", "LOGIN")
         val EXTENSIONS = setOf("mp4", "m4v", "mov", "mkv", "webm", "3gp")
         /** Doesn't tell the codec of its files, so yt-dlp would get the same video in many small pieces, one by one. */
         val X = Regex("""^https?://((www|m|mobile)\.)?(x|twitter)\.com/""", RegexOption.IGNORE_CASE)
