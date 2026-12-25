@@ -64,20 +64,20 @@ void main() {
     player.dispose();
   });
 
-  /// A player of a GIF with [count] frames of 100 ms, which has shown the first one.
-  Future<GifPlayer> open(WidgetTester tester, {int count = 6, int expected = 6}) async {
-    final gif = img.Image(width: 4, height: 4, frameDuration: 100);
+  /// A player of a GIF with [count] frames of [duration] ms, which has shown the first one.
+  Future<GifPlayer> open(WidgetTester tester, {int count = 6, int expected = 6, int duration = 100}) async {
+    final gif = img.Image(width: 4, height: 4, frameDuration: duration);
     for (int i = 1; i < count; i++) {
-      gif.addFrame(img.Image(width: 4, height: 4, frameDuration: 100)..clear(img.ColorRgb8(i * 40, 0, 0)));
+      gif.addFrame(img.Image(width: 4, height: 4, frameDuration: duration)..clear(img.ColorRgb8(i * 40, 0, 0)));
     }
     final path = "${dir.path}/a.gif";
     File(path).writeAsBytesSync(img.encodeGif(gif));
     final info = GifInfo(
       size: const Size(4, 4),
-      frameDurations: List.filled(expected, const Duration(milliseconds: 100)),
+      frameDurations: List.filled(expected, Duration(milliseconds: duration)),
     );
     final player = (await tester.runAsync(() async {
-      final player = GifPlayer(path, info);
+      final player = GifPlayer(path, info, stopwatch: tester.binding.clock.stopwatch());
       await Future.delayed(const Duration(milliseconds: 100));
       return player;
     }))!;
@@ -127,8 +127,8 @@ void main() {
   testWidgets("GIFs don't jump when they are resumed or their speed changes", (tester) async {
     final player = await open(tester);
     await draws(tester, 150);
-    final position = player.position;
     player.isPlaying = false;
+    final position = player.position;
     await draws(tester, 5000);
     expect(player.position, position);
     player.isPlaying = true;
@@ -142,6 +142,27 @@ void main() {
     expect(player.position, lessThan(const Duration(milliseconds: 100)));
     await draws(tester, 60);
     expect(player.position.inMilliseconds, inInclusiveRange(200, 400));
+  });
+
+  testWidgets("GIFs are resumed where they were paused within a long frame", (tester) async {
+    final player = await open(tester, count: 2, expected: 2, duration: 2000);
+    await draws(tester, 1500);
+    player.isPlaying = false;
+    expect(player.position.inMilliseconds, inInclusiveRange(1450, 1500));
+    await draws(tester, 5000);
+    player.isPlaying = true;
+    await draws(tester, 400);
+    expect(player.position, lessThan(const Duration(seconds: 2)));
+    await draws(tester, 200);
+    expect(player.position, greaterThanOrEqualTo(const Duration(seconds: 2)));
+
+    // Twice as fast, and paused again right away.
+    player.seek(Duration.zero);
+    player.speed = 2;
+    await draws(tester, 500);
+    player.isPlaying = false;
+    player.isPlaying = false;
+    expect(player.position.inMilliseconds, inInclusiveRange(900, 1000));
   });
 
   testWidgets("GIFs continue while their speed and range are being changed", (tester) async {

@@ -8,7 +8,10 @@ import 'package:stickers/src/video/gif_transcoder.dart';
 
 /// Plays a part of a GIF in a loop. Notifies its listeners when there is a new frame, and when it's paused or moved.
 class GifPlayer extends ChangeNotifier {
-  GifPlayer(this.path, GifInfo info) : _durations = info.frameDurations, _end = info.duration {
+  GifPlayer(this.path, GifInfo info, {@visibleForTesting Stopwatch? stopwatch})
+    : _durations = info.frameDurations,
+      _end = info.duration,
+      _sinceTick = stopwatch ?? Stopwatch() {
     _open();
   }
 
@@ -27,6 +30,9 @@ class GifPlayer extends ChangeNotifier {
 
   /// Null if the time until the next tick doesn't count.
   Duration? _lastTick;
+
+  /// The time since [_lastTick], to know it between two ticks.
+  final Stopwatch _sinceTick;
 
   /// The [speed] since [_lastTick].
   double _lastSpeed = 1;
@@ -66,6 +72,7 @@ class GifPlayer extends ChangeNotifier {
   bool get isPlaying => _isPlaying;
 
   set isPlaying(bool value) {
+    _addTimeSinceTick();
     _isPlaying = value;
     _restartClock();
     notifyListeners();
@@ -115,12 +122,24 @@ class GifPlayer extends ChangeNotifier {
     _wake();
   }
 
+  /// Moves [position] to where it is now, but not beyond the shown frame.
+  void _addTimeSinceTick() {
+    if (_lastTick == null || _codec == null || _shownIndex != _target) return;
+    final position = _position + _sinceTick.elapsed * _lastSpeed;
+    final last = _endOf(_indexAt(_position)) - const Duration(microseconds: 1);
+    final limited = position < last ? position : last;
+    if (limited > _position) _position = limited;
+  }
+
   void _onTick() {
     if (_codec == null) return _ticker.stop();
     // Not the time of the ticker, which is stopped between frames.
     final now = SchedulerBinding.instance.currentFrameTimeStamp;
     final passed = (now - (_lastTick ?? now)) * _lastSpeed;
     _lastTick = now;
+    _sinceTick
+      ..reset()
+      ..start();
     _lastSpeed = speed;
     // Waits for the current frame, which takes longer to decode after jumping to the start.
     if (_shownIndex != _target) return;
