@@ -39,18 +39,34 @@ void drawFitted(const uint8_t *pixels, int width, int height, uint8_t *target, i
     const auto position = [scale](int i, int length) {
         return std::clamp(static_cast<int>(((i + .5f) / scale - .5f) * 256), 0, (length - 1) * 256 - 1);
     };
-    for (int y = 0; y < outHeight; y++) {
-        const int top = position(y, height), bottomWeight = top & 255;
-        const uint8_t *row = pixels + (top >> 8) * width * 4, *nextRow = row + width * 4;
+    // Only once for all rows, as each takes a division.
+    std::vector<int> lefts(outWidth);
+    std::vector<uint16_t> rightWeights(outWidth);
+    for (int x = 0; x < outWidth; x++) {
+        const int left = position(x, width);
+        lefts[x] = (left >> 8) * 4;
+        rightWeights[x] = left & 255;
+    }
+    const auto resizeRow = [&](const uint8_t *row, uint16_t *line) {
         for (int x = 0; x < outWidth; x++) {
-            const int left = position(x, width), rightWeight = left & 255;
-            const uint8_t *a = row + (left >> 8) * 4, *b = nextRow + (left >> 8) * 4;
+            const uint8_t *pixel = row + lefts[x];
+            const int rightWeight = rightWeights[x];
             for (int c = 0; c < 4; c++) {
-                const int above = a[c] * (256 - rightWeight) + a[c + 4] * rightWeight;
-                const int below = b[c] * (256 - rightWeight) + b[c + 4] * rightWeight;
-                target[y * stride + x * 4 + c] = (above * (256 - bottomWeight) + below * bottomWeight) >> 16;
+                line[x * 4 + c] = pixel[c] * (256 - rightWeight) + pixel[c + 4] * rightWeight;
             }
         }
+    };
+    const int length = outWidth * 4;
+    std::vector<uint16_t> above(length), below(length);
+    for (int y = 0; y < outHeight; y++) {
+        const int top = position(y, height), bottomWeight = top & 255;
+        const uint8_t *row = pixels + (top >> 8) * width * 4;
+        resizeRow(row, above.data());
+        resizeRow(row + width * 4, below.data());
+        // A simple loop, which the compiler turns into one that blends several pixels at once.
+        const uint16_t *a = above.data(), *b = below.data();
+        uint8_t *to = target + y * stride;
+        for (int i = 0; i < length; i++) to[i] = (a[i] * (256 - bottomWeight) + b[i] * bottomWeight) >> 16;
     }
 }
 
