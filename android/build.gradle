@@ -1,3 +1,13 @@
+// Plugins with C++ code would otherwise download a second NDK for each build.
+subprojects {
+    afterEvaluate { project ->
+        def android = project.extensions.findByName("android")
+        if (project.name != "app" && android != null) {
+            android.ndkVersion = "29.0.14206865"
+        }
+    }
+}
+
 allprojects {
     repositories {
         google()

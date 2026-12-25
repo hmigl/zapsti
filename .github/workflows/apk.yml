@@ -35,7 +35,12 @@ jobs:
       - name: Build APKs
         run: flutter build apk --release --split-per-abi --target-platform=android-arm64,android-arm
         env:
-          GRADLE_OPTS: -Dorg.gradle.caching=true
+          # Without the configuration cache, Gradle waits for the code in Dart before building the one in C++.
+          # Flutter doesn't fully support it, so problems are only warnings.
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.configuration-cache=true
+            -Dorg.gradle.configuration-cache.problems=warn
       - name: Upload the APK for most phones
         uses: actions/upload-artifact@v4
         with:
