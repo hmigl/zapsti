@@ -211,5 +211,12 @@
   "keyboardGif": "GIF do teclado",
   "keyboardGifSubtitle": "Buscar GIFs com o Gboard e outros",
   "keyboardGifHint": "Escolha um GIF",
-  "keyboardGifHelp": "Abra os GIFs do seu teclado e toque em um. Nem todos os teclados têm GIFs."
+  "keyboardGifHelp": "Abra os GIFs do seu teclado e toque em um. Nem todos os teclados têm GIFs.",
+  "downloadingVideo": "Baixando vídeo…",
+  "couldntDownloadVideo": "Não foi possível baixar o vídeo",
+  "linkNoNetwork": "Verifique sua conexão com a internet.",
+  "linkNeedsLogin": "O site pede login para ver esse vídeo. Salve o vídeo no celular e compartilhe o arquivo com este app.",
+  "linkHasNoVideo": "Não há vídeo nesse link.",
+  "linkTooLong": "O vídeo é uma transmissão ao vivo, tem mais de 10 minutos ou passa de 200 MB.",
+  "linkFailed": "O site pode ter mudado, ou o vídeo não é público. Tente mais tarde, ou salve o vídeo no celular e compartilhe o arquivo com este app."
 }

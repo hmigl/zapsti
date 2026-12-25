@@ -310,5 +310,12 @@
   "keyboardGif": "GIF from keyboard",
   "keyboardGifSubtitle": "Search GIFs with Gboard and others",
   "keyboardGifHint": "Choose a GIF",
-  "keyboardGifHelp": "Open the GIFs of your keyboard and tap one. Not all keyboards have them."
+  "keyboardGifHelp": "Open the GIFs of your keyboard and tap one. Not all keyboards have them.",
+  "downloadingVideo": "Downloading video…",
+  "couldntDownloadVideo": "Couldn't download the video",
+  "linkNoNetwork": "Check your internet connection.",
+  "linkNeedsLogin": "The site asks to log in to see this video. Save the video on your phone and share the file with this app instead.",
+  "linkHasNoVideo": "There is no video in this link.",
+  "linkTooLong": "The video is a live stream, longer than 10 minutes or larger than 200 MB.",
+  "linkFailed": "The site may have changed, or the video isn't public. Try again later, or save the video on your phone and share the file with this app."
 }
