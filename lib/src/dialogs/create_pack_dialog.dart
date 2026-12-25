@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/app_dialog.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/util.dart';
+import 'package:stickers/src/widgets/fitted_label.dart';
 
 class CreatePackDialog extends StatefulWidget {
   const CreatePackDialog(this.packs, {super.key, this.animated = false});
@@ -45,12 +47,12 @@ class _CreatePackDialogState extends State<CreatePackDialog> {
               segments: [
                 ButtonSegment(
                   value: false,
-                  label: Text(AppLocalizations.of(context)!.staticPack),
+                  label: FittedLabel(AppLocalizations.of(context)!.staticPack),
                   icon: Icon(Icons.photo),
                 ),
                 ButtonSegment(
                   value: true,
-                  label: Text(AppLocalizations.of(context)!.animatedPack),
+                  label: FittedLabel(AppLocalizations.of(context)!.animatedPack),
                   icon: Icon(Icons.animation),
                 ),
               ],
@@ -76,6 +78,7 @@ class _CreatePackDialogState extends State<CreatePackDialog> {
                 ),
               ),
             ),
+            const SizedBox(height: Space.md),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4.0),
               child: TextFormField(

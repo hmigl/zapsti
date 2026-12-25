@@ -33,7 +33,7 @@
   "light": "Clair",
   "dark": "Sombre",
   "accentColor": "Couleur principale",
-  "systemColors": "Couleurs du système",
+  "defaultColor": "Couleur de Zapsti",
   "settings_quickmode_description": "Ajoute des images partagées à l'application automatiquement, sans interaction supplémentaire",
   "quickModeDefaults": "Configuration mode rapide",
   "edit": "Modifier",

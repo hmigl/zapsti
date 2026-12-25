@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
 class SelectStickerDialog extends StatelessWidget {
@@ -29,7 +30,7 @@ class SelectStickerDialog extends StatelessWidget {
             itemBuilder: (context, index) {
               return Container(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: Corner.medium,
                   boxShadow: [
                     BoxShadow(
                       offset: Offset(1, 1),
@@ -46,7 +47,7 @@ class SelectStickerDialog extends StatelessWidget {
                     callback(stickers[index]);
                     Navigator.of(context).pop();
                   },
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: Corner.medium,
                   child: StickerThumbnail(
                     file: File(stickers[index].source),
                   ),

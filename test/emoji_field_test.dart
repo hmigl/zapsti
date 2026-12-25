@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/widgets/emoji_field.dart';
 
 void main() {
@@ -8,6 +9,7 @@ void main() {
     final controller = TextEditingController(text: "❤");
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildTheme(Brightness.light),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(body: EmojiField(controller: controller)),

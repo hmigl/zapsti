@@ -21,17 +21,14 @@ import 'package:stickers/src/pages/select_pack_page.dart';
 import 'package:stickers/src/pages/sticker_pack_page.dart';
 import 'package:stickers/src/pages/sticker_packs_page.dart';
 import 'package:stickers/src/pages/video_crop_page.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/util.dart';
 
 import 'settings/settings_page.dart';
 
 /// The Widget that configures your application.
 class StickersApp extends StatefulWidget {
-  const StickersApp({super.key, this.lightDynamic, this.darkDynamic});
-
-  /// The system's dynamic color schemes, if the platform provides them.
-  final ColorScheme? lightDynamic;
-  final ColorScheme? darkDynamic;
+  const StickersApp({super.key});
 
   @override
   State<StickersApp> createState() => StickersAppState();
@@ -114,8 +111,8 @@ class StickersAppState extends State<StickersApp> {
           // Define a light and dark color theme. Then, read the user's
           // preferred ThemeMode (light, dark, or system default) from the
           // settings to display the correct theme.
-          theme: _theme(Brightness.light, widget.lightDynamic),
-          darkTheme: _theme(Brightness.dark, widget.darkDynamic),
+          theme: buildTheme(Brightness.light, activeColor: settings.accentColor.value),
+          darkTheme: buildTheme(Brightness.dark, activeColor: settings.accentColor.value),
           themeMode: settings.themeMode.value,
           navigatorKey: navigatorKey,
 
@@ -173,18 +170,6 @@ class StickersAppState extends State<StickersApp> {
           },
         );
       },
-    );
-  }
-
-  /// Builds the theme from the user's accent color, falling back to the
-  /// system's dynamic colors, then to Flutter's default colors.
-  ThemeData _theme(Brightness brightness, ColorScheme? dynamicScheme) {
-    final accent = settings.accentColor.value;
-    return ThemeData(
-      brightness: brightness,
-      colorScheme: accent == null ? dynamicScheme : ColorScheme.fromSeed(seedColor: accent, brightness: brightness),
-      // ignore: deprecated_member_use
-      sliderTheme: const SliderThemeData(year2023: false),
     );
   }
 

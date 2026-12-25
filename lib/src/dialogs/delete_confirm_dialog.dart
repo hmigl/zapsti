@@ -26,19 +26,16 @@ class _DeleteConfirmDialogState extends State<DeleteConfirmDialog> {
               Navigator.of(context).pop(false);
             },
             child: Text(AppLocalizations.of(context)!.cancel)),
-        Theme(
-          data: ThemeData.from(
-              colorScheme: ColorScheme.fromSeed(
-            seedColor: Theme.of(context).colorScheme.error,
-            brightness: Theme.of(context).brightness,
-          )),
-          child: FilledButton(
-            onPressed: () {
-              Navigator.of(context).pop(true);
-            },
-            child: Text(AppLocalizations.of(context)!.delete),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
           ),
-        )
+          onPressed: () {
+            Navigator.of(context).pop(true);
+          },
+          child: Text(AppLocalizations.of(context)!.delete),
+        ),
       ],
     );
   }

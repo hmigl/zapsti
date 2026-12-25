@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 
 /// Lets the user select a range of [DragSelectItem]s by long-pressing one and dragging.
 ///
@@ -143,12 +145,12 @@ class _DragSelectRegionState extends State<DragSelectRegion> {
 }
 
 /// The highlight drawn over selected items, shared so every selectable list looks the same.
-BoxDecoration selectionDecoration(BuildContext context, {required double radius}) {
-  final Color primary = Theme.of(context).colorScheme.primary;
+BoxDecoration selectionDecoration(BuildContext context) {
+  final Color active = AppColors.of(context).active;
   return BoxDecoration(
-    color: primary.withValues(alpha: 0.2),
-    borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: primary, width: 3),
+    color: active.withValues(alpha: 0.2),
+    borderRadius: Corner.medium,
+    border: Border.all(color: active, width: 3),
   );
 }
 

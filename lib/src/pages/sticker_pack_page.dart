@@ -8,6 +8,8 @@ import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/data/storage.dart';
 import 'package:stickers/src/settings/settings.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/video/gif_transcoder.dart';
 import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
@@ -22,6 +24,7 @@ import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/pages/multi_crop_page.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
+import 'package:stickers/src/widgets/fitted_label.dart';
 import 'package:stickers/src/widgets/sticker_sound.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
@@ -278,14 +281,14 @@ class StickerPackPageState extends State<StickerPackPage> {
                           bool disabled = _importing || widget.pack.stickers.length >= 30;
                           return Container(
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: Corner.medium,
                               border: Border.all(
                                 color: disabled ? Colors.grey : Theme.of(context).colorScheme.primary,
                                 width: 2,
                               ),
                             ),
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: Corner.medium,
                               onTap: disabled ? null : _createSticker,
                               child: Icon(
                                 Icons.add,
@@ -299,21 +302,17 @@ class StickerPackPageState extends State<StickerPackPage> {
                         final bool isSelected = _selectedIndices.contains(index);
                         final sticker = widget.pack.stickers[index];
                         final highlightBorder = BoxDecoration(
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: Corner.medium,
                           border: Border.all(
-                            color: Theme.of(context).colorScheme.primary,
+                            color: AppColors.of(context).active,
                             width: 3.5,
                           ),
                         );
 
                         Widget stickerContent = Container(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                            color: Color.lerp(
-                              Theme.of(context).colorScheme.primary,
-                              Theme.of(context).colorScheme.surface,
-                              .7,
-                            ),
+                            borderRadius: Corner.medium,
+                            color: Theme.of(context).colorScheme.surfaceContainer,
                             boxShadow: [
                               BoxShadow(
                                 offset: const Offset(1, 1),
@@ -324,7 +323,7 @@ class StickerPackPageState extends State<StickerPackPage> {
                               ),
                             ],
                           ),
-                          foregroundDecoration: isSelected ? selectionDecoration(context, radius: 24) : null,
+                          foregroundDecoration: isSelected ? selectionDecoration(context) : null,
                           clipBehavior: Clip.antiAlias,
                           child: Stack(
                             fit: StackFit.expand,
@@ -390,7 +389,7 @@ class StickerPackPageState extends State<StickerPackPage> {
                                     width: 90,
                                     height: 90,
                                     decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(20),
+                                      borderRadius: Corner.medium,
                                       boxShadow: const [
                                         BoxShadow(
                                           offset: Offset(2, 4),
@@ -446,7 +445,7 @@ class StickerPackPageState extends State<StickerPackPage> {
                               child: OutlinedButton.icon(
                                 icon: const Icon(Icons.close),
                                 onPressed: () => setState(() => _selectedIndices.clear()),
-                                label: Text(AppLocalizations.of(context)!.cancel),
+                                label: FittedLabel(AppLocalizations.of(context)!.cancel),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -459,7 +458,7 @@ class StickerPackPageState extends State<StickerPackPage> {
                                 ),
                                 icon: const Icon(Icons.delete),
                                 onPressed: _deleteSelectedStickers,
-                                label: Text(AppLocalizations.of(context)!.delete),
+                                label: FittedLabel(AppLocalizations.of(context)!.delete),
                               ),
                             ),
                           ],
@@ -485,21 +484,24 @@ class StickerPackPageState extends State<StickerPackPage> {
                               ),
                             Row(
                               children: [
-                                ElevatedButton.icon(
-                                  icon: const Icon(Icons.share),
-                                  onPressed: _exportPack,
-                                  label: Text(AppLocalizations.of(context)!.export),
+                                Expanded(
+                                  flex: 5,
+                                  child: ElevatedButton.icon(
+                                    icon: const Icon(Icons.share),
+                                    onPressed: _exportPack,
+                                    label: FittedLabel(AppLocalizations.of(context)!.export),
+                                  ),
                                 ),
                                 const SizedBox(
                                   width: 8,
                                 ),
                                 Expanded(
-                                  flex: 2,
+                                  flex: 9,
                                   child: FilledButton(
                                     onPressed: widget.pack.stickers.isEmpty
                                         ? null
                                         : () => sendToWhatsapp(widget.pack),
-                                    child: Text(AppLocalizations.of(context)!.addToWhatsapp),
+                                    child: Text(AppLocalizations.of(context)!.addToWhatsapp, textAlign: TextAlign.center),
                                   ),
                                 ),
                               ],
@@ -529,9 +531,6 @@ class StickerPackPageState extends State<StickerPackPage> {
     return showModalBottomSheet<VideoInputMethod>(
       context: context,
       showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (BuildContext context) {
         return SafeArea(
           child: SingleChildScrollView(

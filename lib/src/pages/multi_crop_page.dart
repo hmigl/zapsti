@@ -11,6 +11,7 @@ import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/pages/video_crop_page.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/progress_bar_button.dart';
 
@@ -161,7 +162,7 @@ class _MultiCropPageState extends State<MultiCropPage> {
                             children: [
                               Expanded(
                                 child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius: Corner.medium,
                                   child: Material(
                                     color: Theme.of(context).colorScheme.surfaceContainerHighest,
                                     child: Stack(

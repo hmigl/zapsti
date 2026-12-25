@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/dialogs/keyboard_gif_sheet.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 
 const _channel = MethodChannel("de.loicezt.stickers/keyboard_gif");
 
@@ -25,6 +26,7 @@ void main() {
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, null));
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildTheme(Brightness.light),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(

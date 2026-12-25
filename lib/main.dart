@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +30,7 @@ void main() async {
       ['Google fonts'],
       'SIL Open Font License\n\n$license',
     );
+    yield LicenseEntryWithLineBreaks(['Geist'], await rootBundle.loadString('assets/fonts/Geist-OFL.txt'));
   });
 
   tasks.add(StickerPreviews.load());
@@ -58,9 +58,7 @@ void main() async {
 
   debugPrint("Startup: ${sw.elapsedMilliseconds}ms");
 
-  runApp(DynamicColorBuilder(
-    builder: (lightDynamic, darkDynamic) => StickersApp(lightDynamic: lightDynamic, darkDynamic: darkDynamic),
-  ));
+  runApp(const StickersApp());
 }
 
 /// Creates the directory structure for the app to function

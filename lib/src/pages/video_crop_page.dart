@@ -12,6 +12,8 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/sound/sound_service.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/crop_scale.dart';
@@ -21,6 +23,7 @@ import 'package:stickers/src/video/thumbnails.dart';
 import 'package:stickers/src/video/trim_limit.dart';
 import 'package:stickers/src/widgets/crop_aspect_ratio_selector.dart';
 import 'package:stickers/src/widgets/crop_view.dart';
+import 'package:stickers/src/widgets/fitted_label.dart';
 import 'package:stickers/src/widgets/progress_bar_button.dart';
 import 'package:stickers/src/widgets/video_trim_bar.dart';
 import 'package:video_player/video_player.dart';
@@ -441,7 +444,7 @@ class _VideoCropPageState extends State<VideoCropPage> {
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
                               color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: Corner.small,
                             ),
                             child: Text(
                               _formatClipDuration(
@@ -561,12 +564,12 @@ class _VideoCropPageState extends State<VideoCropPage> {
                               ButtonSegment(
                                 value: false,
                                 icon: const Icon(Icons.fit_screen),
-                                label: Text(AppLocalizations.of(context)!.fit),
+                                label: FittedLabel(AppLocalizations.of(context)!.fit),
                               ),
                               ButtonSegment(
                                 value: true,
                                 icon: const Icon(Icons.fullscreen),
-                                label: Text(AppLocalizations.of(context)!.stretch),
+                                label: FittedLabel(AppLocalizations.of(context)!.stretch),
                               ),
                             ],
                             selected: {_stretch},
@@ -579,9 +582,6 @@ class _VideoCropPageState extends State<VideoCropPage> {
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size(0, 40),
                                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
                               ),
                               onPressed: () {
                                 if (controller.isOpen) {
@@ -598,7 +598,7 @@ class _VideoCropPageState extends State<VideoCropPage> {
                             final isSelected = speed == _speed;
                             return MenuItemButton(
                               leadingIcon: isSelected
-                                  ? Icon(Icons.check, size: 18, color: Theme.of(context).colorScheme.primary)
+                                  ? Icon(Icons.check, size: 18, color: AppColors.of(context).active)
                                   : const SizedBox(width: 18),
                               onPressed: () {
                                 setState(() {

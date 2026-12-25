@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/theme/palette.dart';
 
 class EyedropperDialog extends StatefulWidget {
   final RenderRepaintBoundary boundary;
@@ -119,7 +120,7 @@ class _EyedropperDialogState extends State<EyedropperDialog> {
                 clipBehavior: Clip.none,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: Corner.medium,
                     child: RawImage(
                       image: img,
                       width: displaySize.width,
@@ -160,7 +161,7 @@ class _EyedropperDialogState extends State<EyedropperDialog> {
     return Container(
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: Corner.sheet,
       ),
       child: SafeArea(
         top: false,

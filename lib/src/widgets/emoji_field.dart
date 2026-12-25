@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/theme/palette.dart';
 
 /// A small field for the emojis of a sticker, which only accepts valid ones.
 class EmojiField extends StatelessWidget {
@@ -35,7 +36,7 @@ class EmojiField extends StatelessWidget {
               contentPadding: const EdgeInsets.only(right: 8),
               prefixIcon: const Icon(Icons.add_reaction_outlined, size: 20),
               prefixIconConstraints: const BoxConstraints(minWidth: 36),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+              border: const OutlineInputBorder(borderRadius: Corner.medium, borderSide: BorderSide.none),
             ),
           ),
         ),

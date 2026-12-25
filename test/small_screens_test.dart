@@ -23,6 +23,8 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/fonts_manager_page.dart';
 import 'package:stickers/src/pages/sticker_packs_page.dart';
 import 'package:stickers/src/settings/settings.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/widgets/text_layer.dart';
 
 /// Nothing must overflow on a small screen, also with a keyboard, which most layouts found by fuzz/run.dart did.
@@ -36,6 +38,8 @@ void main() {
     final font = File("$flutter/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf").readAsBytesSync();
     final loader = FontLoader("Roboto")..addFont(Future.value(ByteData.sublistView(font)));
     await loader.load();
+    final geist = File("assets/fonts/Geist.ttf").readAsBytesSync();
+    await (FontLoader(Palette.fontFamily)..addFont(Future.value(ByteData.sublistView(geist)))).load();
 
     final fonts = Directory.systemTemp.createTempSync("small_screens_test_fonts");
     addTearDown(() => fonts.deleteSync(recursive: true));
@@ -118,7 +122,7 @@ void main() {
             await tester.pumpWidget(
               MaterialApp(
                 key: UniqueKey(),
-                theme: ThemeData(fontFamily: "Roboto"),
+                theme: buildTheme(Brightness.light),
                 locale: locale,
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
                 supportedLocales: AppLocalizations.supportedLocales,

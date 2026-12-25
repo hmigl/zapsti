@@ -33,7 +33,7 @@ class Settings {
 
   late final themeMode = _enum("themeMode", ThemeMode.values, ThemeMode.system);
 
-  /// Color the theme is generated from. Null means the system's dynamic colors.
+  /// Color of what is selected or active. Null means the color of the app.
   late final accentColor = _nullableColor("accentColor");
   late final locale = _string("locale", _systemLocale());
   late final quickMode = _bool("quickMode", false);

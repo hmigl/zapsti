@@ -9,6 +9,7 @@ import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/sticker_pack_page.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
@@ -51,11 +52,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
 
   @override
   Widget build(BuildContext context) {
-    final Color surface = ElevationOverlay.applySurfaceTint(
-      Theme.of(context).colorScheme.surface,
-      Theme.of(context).colorScheme.primary,
-      2,
-    );
+    final Color surface = Theme.of(context).colorScheme.surfaceContainer;
 
     final String? trayPath =
         widget.pack.trayIcon ?? (widget.pack.stickers.isNotEmpty ? widget.pack.stickers.first.source : null);
@@ -65,9 +62,9 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
     final stickers = widget.pack.stickers.toList();
 
     _content = Container(
-      foregroundDecoration: widget.isSelected ? selectionDecoration(context, radius: 20) : null,
+      foregroundDecoration: widget.isSelected ? selectionDecoration(context) : null,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: Corner.medium,
         onTap: () {
           if (widget.isSelectionMode) {
             widget.onToggleSelect?.call();
@@ -89,7 +86,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                   ? null
                   : Container(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: Corner.small,
                         boxShadow: [
                           BoxShadow(
                             offset: const Offset(1, 1),
@@ -163,7 +160,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                           width: 84,
                           height: 84,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(defaultBorderRadius),
+                            borderRadius: Corner.small,
                             boxShadow: [
                               BoxShadow(
                                 offset: const Offset(1, 1),
@@ -201,8 +198,8 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
           closedColor: surface,
           openColor: Theme.of(context).colorScheme.surface,
           middleColor: surface,
-          closedShape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+          closedShape: const RoundedRectangleBorder(
+            borderRadius: Corner.medium,
           ),
           closedBuilder: (_, _) => _content,
           openBuilder: (_, _) => _page!,

@@ -5,6 +5,8 @@ import 'package:image_editor/image_editor.dart';
 import 'package:stickers/src/dialogs/edit_text_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/pages/edit_page.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 
 class TextLayer extends StatefulWidget implements EditorLayer {
   final EditorText text;
@@ -203,11 +205,9 @@ class FontPreview extends StatelessWidget {
         Container(
           padding: EdgeInsets.fromLTRB(12, 8 - paddingDiff, 12, 8 - paddingDiff),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: Corner.medium,
             color: active
-                ? (Theme.of(context).brightness == Brightness.light
-                    ? Theme.of(context).colorScheme.primary.withAlpha(100)
-                    : Theme.of(context).colorScheme.primary.withAlpha(50))
+                ? AppColors.of(context).active.withAlpha(100)
                 : Colors.transparent,
           ),
           child: Baseline(

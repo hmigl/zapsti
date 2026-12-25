@@ -24,11 +24,13 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/gif_transcoder.dart';
 import 'package:stickers/src/video/overlay_encode.dart';
 import 'package:stickers/src/widgets/draw_layer.dart';
 import 'package:stickers/src/widgets/emoji_field.dart';
+import 'package:stickers/src/widgets/fitted_label.dart';
 import 'package:stickers/src/widgets/sound_panel.dart';
 import 'package:stickers/src/widgets/sticker_view.dart';
 import 'package:stickers/src/widgets/text_layer.dart';
@@ -332,7 +334,7 @@ class _EditPageState extends State<EditPage> {
                                 _drawing = true;
                               });
                             },
-                      label: Text(AppLocalizations.of(context)!.draw),
+                      label: FittedLabel(AppLocalizations.of(context)!.draw),
                       icon: Icon(Icons.draw),
                     ),
                   ],
@@ -340,20 +342,14 @@ class _EditPageState extends State<EditPage> {
                 secondChild: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Theme(
-                      data: ThemeData(
-                        colorScheme:
-                            ColorScheme.fromSeed(seedColor: Colors.green, brightness: Theme.of(context).brightness),
-                      ),
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          setState(() {
-                            _drawing = false;
-                          });
-                        },
-                        label: Text(AppLocalizations.of(context)!.done),
-                        icon: Icon(Icons.check),
-                      ),
+                    FilledButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _drawing = false;
+                        });
+                      },
+                      label: FittedLabel(AppLocalizations.of(context)!.done),
+                      icon: Icon(Icons.check),
                     ),
                   ],
                 ),
@@ -368,7 +364,7 @@ class _EditPageState extends State<EditPage> {
                   Expanded(
                     child: FilledButton.tonalIcon(
                       onPressed: _isBusy ? null : _addText,
-                      label: Text(AppLocalizations.of(context)!.addText),
+                      label: FittedLabel(AppLocalizations.of(context)!.addText),
                       icon: Icon(Icons.format_size),
                     ),
                   ),
@@ -401,7 +397,7 @@ class _EditPageState extends State<EditPage> {
                 }
               }
               return Container(
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(24)),
+                decoration: BoxDecoration(borderRadius: Corner.medium),
                 clipBehavior: Clip.antiAlias,
                 child: RepaintBoundary(
                   key: _rbKey,
@@ -472,7 +468,7 @@ class _EditPageState extends State<EditPage> {
               children: [
                 imageDisplay,
                 Positioned.fill(
-                  child: ClipRRect(borderRadius: BorderRadius.circular(24), child: StickerCountdown(_playback)),
+                  child: ClipRRect(borderRadius: Corner.medium, child: StickerCountdown(_playback)),
                 ),
               ],
             );
@@ -537,7 +533,7 @@ class _EditPageState extends State<EditPage> {
                       message: AppLocalizations.of(context)!.clearDrawings,
                       child: FilledButton.tonalIcon(
                         onPressed: _hasDrawings ? _clearDrawings : null,
-                        label: Text(AppLocalizations.of(context)!.clear),
+                        label: FittedLabel(AppLocalizations.of(context)!.clear),
                         icon: Icon(Icons.delete),
                       ),
                     ),
