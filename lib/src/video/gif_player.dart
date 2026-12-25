@@ -15,6 +15,9 @@ class GifPlayer extends ChangeNotifier {
   /// Frames are kept to not decode them each time, up to this size in total.
   static const _maxCacheBytes = 96 << 20;
 
+  /// Waiting for frames that follow faster would skip some of them if the app takes long to draw.
+  static const _minWait = Duration(milliseconds: 50);
+
   final String path;
   final List<Duration> _durations;
 
@@ -125,8 +128,10 @@ class GifPlayer extends ChangeNotifier {
     _position = position >= _end || position < _start ? _start : position;
     _update();
     if (_shownIndex != _target) return;
+    final index = _indexAt(_position);
+    if (_durations[index] * (1 / speed) < _minWait) return;
     _ticker.stop();
-    _timer = Timer((_endOf(_indexAt(_position)) - _position) * (1 / speed), _wake);
+    _timer = Timer((_endOf(index) - _position) * (1 / speed), _wake);
   }
 
   /// When the frame at [index] is replaced by another one.

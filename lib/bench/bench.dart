@@ -80,7 +80,8 @@ Future<void> runBench({Set<String> parts = const {"idle"}, bool quick = false}) 
   try {
     if (parts.contains("draw")) await _draw(quick);
     if (parts.contains("photo")) await _photos(quick);
-    if (parts.contains("idle")) await _idle(quick);
+    if (parts.contains("idle")) await _idle(["sticker80", "sticker45", "sticker30"], quick);
+    if (parts.contains("idle-gif")) await _idle(["gif-paused", "gif-playing"], quick);
     if (parts.contains("crop")) await _crops(quick);
     if (parts.where((part) => part.contains(":")).firstOrNull case final mode?) await _cropPeak(mode);
   } catch (e, stack) {
@@ -427,13 +428,13 @@ int _cpuTime() {
   return (int.parse(fields[11]) + int.parse(fields[12])) * 10;
 }
 
-Future<void> _idle(bool quick) async {
+Future<void> _idle(List<String> scenes, bool quick) async {
   WidgetsBinding.instance.addPersistentFrameCallback(_countShown);
-  for (final name in ["idle.webp", "idle.gif"]) {
+  for (final name in ["sticker80.webp", "sticker45.webp", "sticker30.webp", "idle.gif"]) {
     final data = await rootBundle.load("assets/bench/$name");
     File("$mediaCacheDir/$name").writeAsBytesSync(Uint8List.sublistView(data));
   }
-  for (final scene in ["sticker", "gif-paused", "gif-playing"]) {
+  for (final scene in scenes) {
     for (var round = quick ? 0 : -1; round < (quick ? 1 : 2); round++) {
       for (final old in [true, false]) {
         if (_clock.elapsed > _limit) return;
@@ -447,13 +448,14 @@ Future<void> _idle(bool quick) async {
 Future<void> _idleOnce(String scene, bool old, int round, bool quick) async {
   benchOld = old;
   final pack = StickerPack("Bench", "Bench", "bench", [], "1", true);
-  _page.value = scene == "sticker"
+  final isSticker = scene.startsWith("sticker");
+  _page.value = isSticker
       ? EditPage(
           pack,
           0,
           StickerMediaType.video,
           key: UniqueKey(),
-          mediaPath: "$mediaCacheDir/idle.webp",
+          mediaPath: "$mediaCacheDir/$scene.webp",
           returnResult: true,
         )
       : VideoCropPage(
@@ -470,7 +472,7 @@ Future<void> _idleOnce(String scene, bool old, int round, bool quick) async {
   }
   // The largest one, as the page of GIFs also has thumbnails.
   _shownElement = _find(
-    (widget) => widget is RawImage && (scene == "sticker" || widget.filterQuality == FilterQuality.medium),
+    (widget) => widget is RawImage && (isSticker || widget.filterQuality == FilterQuality.medium),
   );
   await wait(300);
   _shownImages = 0;
@@ -486,8 +488,9 @@ Future<void> _idleOnce(String scene, bool old, int round, bool quick) async {
   final timings = await _timingsOf(first, last);
   log(
     "IDLE${round < 0 ? "-warmup" : ""} $scene ${old ? "old" : "new"} round=$round seconds=${seconds.toStringAsFixed(1)} "
-    "frames=${last - first + 1} timed=${timings.length} images=$shown "
+    "frames=${last - first + 1} timed=${timings.length} images=$shown shown/s=${(shown / seconds).toStringAsFixed(1)} "
     "cpu=${(used / seconds / 10).toStringAsFixed(1)}% of a core "
+    "late=${timings.where((t) => max(_ms(t.buildDuration), _ms(t.rasterDuration)) > 1000 / 60).length} "
     "raster ${stats([for (final t in timings) _ms(t.rasterDuration)])}",
   );
 }

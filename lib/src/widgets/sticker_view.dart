@@ -19,6 +19,9 @@ class StickerView extends StatefulWidget {
 }
 
 class _StickerViewState extends State<StickerView> with SingleTickerProviderStateMixin {
+  /// Waiting for frames that follow faster would skip some of them if the app takes long to draw.
+  static const _minWait = Duration(milliseconds: 50);
+
   /// Only runs when there may be something new to show, as the whole app is drawn each time it ticks.
   late final Ticker _ticker = createTicker((_) => _onTick());
 
@@ -67,6 +70,9 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
     if (mounted) setState(() => _isStill = true);
   }
 
+  /// Whether it's better to look at the time in each frame of the app.
+  bool get _isFast => _nextAt - _shownAt < _minWait;
+
   /// Updates with the next frame of the app, which only comes once this is visible.
   void _wake() {
     _timer?.cancel();
@@ -76,7 +82,7 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
   void _onTick() {
     // The time may have changed, so this has to look at it again afterwards.
     if (_isUpdating) return;
-    _ticker.stop();
+    if (!_isFast || widget.playback.isPaused) _ticker.stop();
     _update();
   }
 
@@ -99,10 +105,11 @@ class _StickerViewState extends State<StickerView> with SingleTickerProviderStat
         }
         final left = _nextAt - widget.playback.animationTime;
         if (_shown != null && left > Duration.zero) {
+          if (widget.playback.isPaused) return;
+          if (_isFast) return _wake();
           _timer?.cancel();
           // Rounded up, as timers ignore microseconds and would be too early.
-          final wait = Duration(milliseconds: (left.inMicroseconds / 1000).ceil());
-          if (!widget.playback.isPaused) _timer = Timer(wait, _wake);
+          _timer = Timer(Duration(milliseconds: (left.inMicroseconds / 1000).ceil()), _wake);
           return;
         }
         final previous = _shown;

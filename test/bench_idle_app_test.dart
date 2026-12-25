@@ -16,7 +16,7 @@ void main() {
     packsDir = dataDir = previewsDir = mediaCacheDir = cacheDir = root.path;
     packs = [];
     await FontsRegistry.init();
-    await runBench(parts: {"idle"}, quick: true);
+    await runBench(parts: {"idle", "idle-gif"}, quick: true);
     final photo = File("${Platform.environment['HOME']}/.cache/10wh/bench/editor/p12.jpg");
     if (photo.existsSync()) {
       final rotated = await decodeImageFromList(withOrientation(photo.readAsBytesSync(), 6));
