@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:stickers/src/sound/sound_service.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/widgets/back_gesture_exclusion.dart';
 import 'package:stickers/src/widgets/waveform.dart';
 
@@ -293,8 +294,8 @@ class _VideoTrimBarState extends State<VideoTrimBar> with SingleTickerProviderSt
                 thumbnailRotation: widget.thumbnailRotation,
                 waveform: widget.waveform,
                 waveformColor: colorScheme.onSurfaceVariant,
-                primaryColor: colorScheme.primary,
-                onPrimaryColor: colorScheme.onPrimary,
+                primaryColor: AppColors.of(context).active,
+                onPrimaryColor: AppColors.of(context).onActive,
                 trackColor: colorScheme.surfaceContainerHighest,
                 scrimColor: Colors.black.withValues(alpha: 0.55),
                 playheadColor: colorScheme.onSurface,

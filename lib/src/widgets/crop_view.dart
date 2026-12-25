@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:stickers/src/checker_painter.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 
 /// A side or corner of the crop: -1 for the left or top, 1 for the right or bottom, 0 for neither.
 typedef CropHandle = (int x, int y);
@@ -481,7 +482,7 @@ class _CropViewState extends State<CropView> with TickerProviderStateMixin {
                             painter: _CropPainter(
                               crop: crop,
                               maskColor: colors.surface.withAlpha(alpha.round()),
-                              color: colors.primary,
+                              color: AppColors.of(context).active,
                               showGrid: _pointers.isNotEmpty,
                             ),
                           ),

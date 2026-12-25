@@ -36,7 +36,7 @@
   "light": "Светлая",
   "dark": "Тёмная",
   "accentColor": "Акцентный цвет",
-  "systemColors": "Системные цвета",
+  "defaultColor": "Цвет Zapsti",
   "settings_quickmode_description": "Авто-добавление изображений",
   "quickModeDefaults": "Стандартные настройки",
   "edit": "Изменить",

@@ -10,6 +10,8 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/sound/sound_player.dart';
 import 'package:stickers/src/sound/sound_service.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/widgets/sound_trimmer.dart';
 import 'package:stickers/src/widgets/sticker_sound.dart';
 import 'package:stickers/src/widgets/waveform.dart';
@@ -333,7 +335,7 @@ class SoundPanelState extends State<SoundPanel> {
     final elapsed = isRecording ? StickerPlayback.now - _startedAt : Duration.zero;
     final animation = _playback.animationDuration;
     return Container(
-      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: Corner.medium),
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -361,7 +363,7 @@ class SoundPanelState extends State<SoundPanel> {
                 Expanded(
                   child: SizedBox(
                     height: 40,
-                    child: CustomPaint(painter: _LevelsPainter(_levels, _levels.length, colors.primary)),
+                    child: CustomPaint(painter: _LevelsPainter(_levels, _levels.length, AppColors.of(context).active)),
                   ),
                 ),
                 SizedBox(
@@ -400,7 +402,7 @@ class _PlayBar extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final colors = Theme.of(context).colorScheme;
     return Container(
-      decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: Corner.medium),
       height: 48,
       child: ListenableBuilder(
         listenable: playback,

@@ -6,6 +6,8 @@ import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/sound/sound_service.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/video/trim_limit.dart';
 import 'package:stickers/src/widgets/sticker_sound.dart';
 import 'package:stickers/src/widgets/video_trim_bar.dart';
@@ -155,7 +157,7 @@ class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: Corner.medium),
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -325,9 +327,9 @@ class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSt
                   width: frameWidth,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: colors.primary.withValues(alpha: .2),
-                      border: Border.all(color: colors.primary, width: 2),
-                      borderRadius: BorderRadius.circular(6),
+                      color: AppColors.of(context).active.withValues(alpha: .2),
+                      border: Border.all(color: AppColors.of(context).active, width: 2),
+                      borderRadius: Corner.small,
                     ),
                   ),
                 ),

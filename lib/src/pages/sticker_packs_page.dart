@@ -184,13 +184,14 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                       );
                     },
                     mini: true,
+                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    foregroundColor: Theme.of(context).colorScheme.onSurface,
                     child: const Icon(Icons.upload_file),
                   ),
                   const SizedBox(
                     width: 8,
                   ),
                   FloatingActionButton.extended(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
                     onPressed: () {
                       showDialog(context: context, builder: (_) => CreatePackDialog(packs)).then(
                         (_) {
@@ -199,14 +200,8 @@ class StickerPacksPageState extends State<StickerPacksPage> {
                         },
                       );
                     },
-                    icon: Icon(
-                      Icons.add,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    ),
-                    label: Text(
-                      AppLocalizations.of(context)!.createPack,
-                      style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
-                    ),
+                    icon: const Icon(Icons.add),
+                    label: Text(AppLocalizations.of(context)!.createPack),
                   ),
                 ],
               ),

@@ -10,6 +10,9 @@ import 'package:stickers/src/dialogs/eyedropper_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/fonts_search_page.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
+import 'package:stickers/src/widgets/fitted_label.dart';
 import 'package:stickers/src/widgets/text_layer.dart';
 
 import '../pages/fonts_manager_page.dart';
@@ -181,9 +184,9 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
                 child: IgnorePointer(
                   child: Padding(
                     padding: const EdgeInsets.only(right: 12, top: 8.0),
-                    child: Text(
+                    child: FittedLabel(
                       AppLocalizations.of(context)!.done,
-                      textAlign: TextAlign.end,
+                      alignment: AlignmentDirectional.centerEnd,
                       style: TextStyle(
                         fontSize: MediaQuery.of(context).textScaler.scale(18),
                         color: Colors.white,
@@ -211,6 +214,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
             itemBuilder: (context, i) {
               if (i == FontsRegistry.fontCount) {
                 return TextButton(
+                    style: TextButton.styleFrom(foregroundColor: Colors.white),
                     onPressed: () async {
                       final answer = settings.googleFonts.value ||
                           await showDialog(
@@ -399,20 +403,15 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
               padding: const EdgeInsets.fromLTRB(20, 4, 4, 0),
               child: Row(
                 children: [
-                  widget.parent.text.outlineColor == Colors.transparent
-                      ? FilledButton(
-                          onPressed: () {},
-                          child: Text(AppLocalizations.of(context)!.off),
-                        )
-                      : FilledButton.tonal(
-                          onPressed: () {
-                            setState(() {
-                              // Intentionally bypassing _setOutlineColor
-                              widget.parent.text.outlineColor = Colors.transparent;
-                            });
-                          },
-                          child: Text(AppLocalizations.of(context)!.off),
-                        ),
+                  _OffButton(
+                    isActive: widget.parent.text.outlineColor == Colors.transparent,
+                    onPressed: () {
+                      setState(() {
+                        // Intentionally bypassing _setOutlineColor
+                        widget.parent.text.outlineColor = Colors.transparent;
+                      });
+                    },
+                  ),
                 ],
               ),
             ),
@@ -534,19 +533,14 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 4, 0),
-                  child: widget.parent.text.background.a == 0
-                      ? FilledButton(
-                          onPressed: () {},
-                          child: Text(AppLocalizations.of(context)!.off),
-                        )
-                      : FilledButton.tonal(
-                          onPressed: () {
-                            setState(() {
-                              widget.parent.text.background = Colors.transparent;
-                            });
-                          },
-                          child: Text(AppLocalizations.of(context)!.off),
-                        ),
+                  child: _OffButton(
+                    isActive: widget.parent.text.background.a == 0,
+                    onPressed: () {
+                      setState(() {
+                        widget.parent.text.background = Colors.transparent;
+                      });
+                    },
+                  ),
                 ),
               ),
             ),
@@ -677,6 +671,30 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
   }
 }
 
+/// Turns the outline or the background off. Active while there is none.
+class _OffButton extends StatelessWidget {
+  const _OffButton({required this.isActive, required this.onPressed});
+
+  final bool isActive;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return FilledButton.tonal(
+      style: FilledButton.styleFrom(
+        // As low as the slider next to it.
+        minimumSize: const Size(64, 40),
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        backgroundColor: isActive ? colors.active : null,
+        foregroundColor: isActive ? colors.onActive : null,
+      ),
+      onPressed: isActive ? () {} : onPressed,
+      child: Text(AppLocalizations.of(context)!.off),
+    );
+  }
+}
+
 class LabeledIconButton extends StatelessWidget {
   final Widget icon;
   final String label;
@@ -716,7 +734,7 @@ class LabeledIconButton extends StatelessWidget {
                   padding: EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(100),
-                    color: active ? Theme.of(context).colorScheme.primary.withAlpha(100) : null,
+                    color: active ? AppColors.of(context).active.withAlpha(100) : null,
                   ),
                   child: icon),
               Padding(
@@ -759,11 +777,11 @@ class ColorButton extends StatelessWidget {
           height: size ?? 23,
           width: size ?? 23,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: Corner.small,
             color: color,
             border: Border.all(
               color: (active && color != Colors.transparent)
-                  ? Theme.of(context).colorScheme.primary
+                  ? AppColors.of(context).active
                   : Colors.transparent,
               width: 3,
             ),

@@ -18,6 +18,7 @@ import 'package:stickers/src/pages/select_pack_page.dart';
 import 'package:stickers/src/settings/settings.dart';
 import 'package:stickers/src/settings/settings_page.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/widgets/sound_panel.dart';
 import 'package:stickers/src/widgets/sound_trimmer.dart';
 import 'package:stickers/src/widgets/video_trim_bar.dart';
@@ -51,6 +52,7 @@ void main() {
   tearDown(() => root.deleteSync(recursive: true));
 
   Widget app(Widget home, {Locale? locale, RouteFactory? onGenerateRoute}) => MaterialApp(
+    theme: buildTheme(Brightness.light),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     locale: locale,

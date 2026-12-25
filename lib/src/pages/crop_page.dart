@@ -10,6 +10,7 @@ import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/crop_aspect_ratio_selector.dart';
 import 'package:stickers/src/widgets/crop_view.dart';
+import 'package:stickers/src/widgets/fitted_label.dart';
 
 class CropPage extends StatefulWidget {
   final StickerPack pack;
@@ -174,12 +175,12 @@ class _CropPageState extends State<CropPage> {
                           ButtonSegment(
                             value: false,
                             icon: Icon(Icons.fit_screen),
-                            label: Text(AppLocalizations.of(context)!.fit),
+                            label: FittedLabel(AppLocalizations.of(context)!.fit),
                           ),
                           ButtonSegment(
                             value: true,
                             icon: Icon(Icons.fullscreen),
-                            label: Text(AppLocalizations.of(context)!.stretch),
+                            label: FittedLabel(AppLocalizations.of(context)!.stretch),
                           ),
                         ],
                         selected: {_stretch},

@@ -10,6 +10,7 @@ import 'package:stickers/src/dialogs/app_dialog.dart';
 import 'package:stickers/src/dialogs/select_sticker_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/util.dart';
 
 class EditPackDialog extends StatefulWidget {
@@ -48,14 +49,14 @@ class _EditPackDialogState extends State<EditPackDialog> {
         children: [
           Container(
             margin: EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(borderRadius: Corner.medium),
             clipBehavior: Clip.antiAlias,
             height: 150,
             width: 150,
             child: CustomPaint(
               painter: CheckerPainter(context),
               child: InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: Corner.medium,
                 onTap: _changeTrayIcon,
                 child: Stack(
                   children: [
@@ -69,7 +70,7 @@ class _EditPackDialogState extends State<EditPackDialog> {
                         padding: EdgeInsets.fromLTRB(4, 0, 4, 0),
                         decoration: BoxDecoration(
                           color: Theme.of(context).colorScheme.surface.withAlpha(130),
-                          borderRadius: BorderRadius.circular(100),
+                          borderRadius: Corner.medium,
                         ),
                         child: OutlinedButton(
                           onPressed: _changeTrayIcon,
@@ -96,6 +97,7 @@ class _EditPackDialogState extends State<EditPackDialog> {
             key: _formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: Space.md,
               children: [
                 TextFormField(
                   validator: (v) => titleValidator(v, context),

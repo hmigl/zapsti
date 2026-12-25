@@ -83,13 +83,11 @@ class _KeyboardGifSheetState extends State<KeyboardGifSheet> {
                 isFocused: true,
                 isEmpty: true,
                 decoration: InputDecoration(
-                  filled: true,
                   prefixIcon: const Icon(Icons.gif_box_outlined),
                   hintText: l10n.keyboardGifHint,
                   helperText: l10n.keyboardGifHelp,
                   helperMaxLines: 3,
                   errorText: _hasFailed ? l10n.couldntLoadMedia : null,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
                 ),
               ),
             ),

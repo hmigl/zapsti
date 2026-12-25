@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/dialogs/app_dialog.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/util.dart';
 
 class EditQuickmodeDefaultsDialog extends StatelessWidget {
@@ -33,6 +34,7 @@ class EditQuickmodeDefaultsDialog extends StatelessWidget {
               controller: _titleController,
               decoration: InputDecoration(label: Text(AppLocalizations.of(context)!.defaultTitle)),
             ),
+            const SizedBox(height: Space.md),
             TextFormField(
               validator: (v) => authorValidator(v, context),
               controller: _authorController,

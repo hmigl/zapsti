@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/dialogs/app_dialog.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/theme/palette.dart';
 
-/// Lets the user pick the app's accent color, or go back to the system colors.
+/// Lets the user pick the color of what is selected or active, or go back to the one of the app.
 ///
 /// Changes apply immediately so the user can preview them.
 class AccentColorDialog extends StatelessWidget {
@@ -45,11 +46,11 @@ class AccentColorDialog extends StatelessWidget {
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
                   border: Border.all(color: selected == null ? outline : Colors.transparent, width: 2),
-                  borderRadius: BorderRadius.circular(100),
+                  borderRadius: Corner.medium,
                 ),
                 child: TextButton(
                   onPressed: () => settings.accentColor.value = null,
-                  child: Text(AppLocalizations.of(context)!.systemColors),
+                  child: Text(AppLocalizations.of(context)!.defaultColor),
                 ),
               ),
               // Not a grid, which can't tell the dialog how large it wants to be.

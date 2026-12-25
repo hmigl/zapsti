@@ -10,6 +10,7 @@ import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/data/sticker_previews.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/sticker_pack_page.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/widgets/sticker_pack_preview_card.dart';
 import 'package:stickers/src/widgets/sticker_player.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
@@ -33,6 +34,7 @@ void main() {
   });
 
   Widget app(Widget home) => MaterialApp(
+    theme: buildTheme(Brightness.light),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: home,

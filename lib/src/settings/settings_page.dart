@@ -8,6 +8,8 @@ import 'package:stickers/src/dialogs/accent_color_dialog.dart';
 import 'package:stickers/src/dialogs/edit_quickmode_defaults_dialog.dart';
 import 'package:stickers/src/dialogs/recording_latency_dialog.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/widgets/crop_aspect_ratio_selector.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -64,7 +66,7 @@ class SettingsPage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.palette),
             title: Text(AppLocalizations.of(context)!.accentColor),
-            trailing: CircleAvatar(radius: 16, backgroundColor: Theme.of(context).colorScheme.primary),
+            trailing: CircleAvatar(radius: 16, backgroundColor: AppColors.of(context).active),
             onTap: () => showDialog(context: context, builder: (_) => const AccentColorDialog()),
           ),
           _DropdownTile(
@@ -287,15 +289,15 @@ class _DropdownTile<T> extends StatelessWidget {
             constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 2),
             padding: const EdgeInsets.only(left: 16, right: 8),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              color: ElevationOverlay.applySurfaceTint(colors.surface, colors.primary, 2),
+              borderRadius: Corner.medium,
+              color: colors.surfaceContainer,
             ),
             // Only as wide as needed, and shortens the value if that is too much.
             child: IntrinsicWidth(
               child: DropdownButton<int>(
                 isExpanded: true,
-                borderRadius: BorderRadius.circular(16),
-                dropdownColor: ElevationOverlay.applySurfaceTint(colors.surface, colors.primary, 4),
+                borderRadius: Corner.medium,
+                dropdownColor: colors.surfaceContainer,
                 underline: Container(),
                 value: values.indexOf(setting.value),
                 selectedItemBuilder: (context) => [

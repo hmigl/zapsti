@@ -17,6 +17,7 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/fonts_manager_page.dart';
 import 'package:stickers/src/pages/sticker_packs_page.dart';
 import 'package:stickers/src/settings/settings.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/crop_scale.dart';
@@ -55,6 +56,7 @@ void main() {
   tearDown(() => root.deleteSync(recursive: true));
 
   Widget app(Widget home) => MaterialApp(
+    theme: buildTheme(Brightness.light),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: home,
@@ -147,7 +149,7 @@ void main() {
         return Text(name);
       },
     );
-    await tester.pumpWidget(MaterialApp(navigatorKey: navigator, home: page("Home")));
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), navigatorKey: navigator, home: page("Home")));
     void open(String name) => navigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => page(name)));
 
     open("Crop");

@@ -18,6 +18,7 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/edit_page.dart';
 import 'package:stickers/src/settings/settings.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/widgets/draw_layer.dart';
 import 'package:stickers/src/widgets/text_layer.dart';
 
@@ -198,6 +199,7 @@ void main() {
       ], "1", false);
       await tester.pumpWidget(
         MaterialApp(
+          theme: buildTheme(Brightness.light),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: EditPage(pack, 0, StickerMediaType.picture, editorData: editorData.path),

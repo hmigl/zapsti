@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/widgets/crop_view.dart';
 
 void main() {
@@ -75,6 +76,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
+          theme: buildTheme(Brightness.light),
           home: CropView(
             contentSize: size,
             aspectRatio: ratio,
