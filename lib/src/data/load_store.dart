@@ -694,7 +694,9 @@ Future<void> _migrateEditorData() async {
   }
 }
 
-String _normalize(String path) => path.replaceAll(RegExp(r"[/\\]+"), "/");
+// Most paths are fine already, and checking that is much faster than replacing.
+String _normalize(String path) =>
+    path.contains("\\") || path.contains("//") ? path.replaceAll(RegExp(r"[/\\]+"), "/") : path;
 
 /// Deletes the files in the directory of [pack] that it doesn't use, left
 /// behind by older versions or by failures.
@@ -719,15 +721,21 @@ Future<void> _deleteUnusedFiles(StickerPack pack) async {
   final dirs = <Directory>[];
   final unused = <File>[];
   final found = <String>{};
+  // Directories holding something that is kept.
+  final keptDirs = <String>{};
   await for (final entry in dir.list(recursive: true, followLinks: false)) {
     final path = _normalize(entry.path);
     if (entry is Directory) {
       dirs.add(entry);
-    } else if (stickers.contains(path)) {
+      continue;
+    }
+    if (stickers.contains(path)) {
       found.add(path);
     } else if (entry is File && !used.contains(path) && !usedDirs.any(path.startsWith)) {
       unused.add(entry);
+      continue;
     }
+    keptDirs.add(path.substring(0, path.lastIndexOf("/")));
   }
   // A sticker that wasn't found means the paths don't match the files, which would delete them all.
   if (found.length != stickers.length) {
@@ -741,6 +749,7 @@ Future<void> _deleteUnusedFiles(StickerPack pack) async {
   // Deepest first, so directories holding only empty directories go too.
   dirs.sort((a, b) => b.path.length.compareTo(a.path.length));
   for (final d in dirs) {
+    if (keptDirs.contains(_normalize(d.path))) continue;
     if (await d.list().isEmpty) await d.delete();
   }
 }

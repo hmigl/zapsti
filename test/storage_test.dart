@@ -135,6 +135,150 @@ void main() {
       await cleanUpPacks();
       expect(File("$packsDir/p/unknown.webp").existsSync(), isTrue);
     });
+
+    /// Everything in [packsDir], with a slash after directories and an arrow after links.
+    Set<String> tree() => {
+          for (final entry in Directory(packsDir).listSync(recursive: true, followLinks: false))
+            "${relativePath(entry.path, packsDir)}${entry is Directory ? "/" : entry is Link ? " ->" : ""}",
+        };
+
+    /// A pack in [packsDir]/p using the files with these [names], along with editor data, a sound and tray icons.
+    StickerPack createPack(List<String> names) {
+      final dir = "$packsDir/p";
+      for (final name in names) {
+        touch("$dir/$name.webp");
+        touch("$dir/$name.json");
+        touch("$dir/$name.opus");
+        touch("$dir/$name/background.webp");
+      }
+      touch("$dir/tray.webp");
+      touch("$dir/whatsapp_tray.png");
+      return StickerPack(
+        "t",
+        "a",
+        "p",
+        [for (final name in names) Sticker("$dir/$name.webp", [], "$dir/$name.json", sound: "$dir/$name.opus")],
+        "1",
+        false,
+        trayIcon: "$dir/tray.webp",
+      );
+    }
+
+    /// Files and directories that no pack uses, in [packsDir]/p.
+    void addUnused() {
+      final dir = "$packsDir/p";
+      touch("$dir/orphan.webp");
+      touch("$dir/orphan.json");
+      touch("$dir/orphan/background.mp4");
+      touch("$dir/old/deep/deeper/a.webp");
+      Directory("$dir/empty/nested/more").createSync(recursive: true);
+      touch("$packsDir/.trash_1/0.webp");
+      touch("$packsDir/.trash_1/0/background.webp");
+    }
+
+    test("keeps every file of a sticker, also in directories with similar names", () async {
+      packs = [createPack(["0_ab"])];
+      touch("$packsDir/p/0_ab/second.webp");
+      touch("$packsDir/p/0_ab/sub/deep.webp");
+      Directory("$packsDir/p/0_ab/sub/empty").createSync();
+      final used = tree()..remove("p/0_ab/sub/empty/");
+      // Start like those of the sticker, but aren't used.
+      touch("$packsDir/p/0_abc/background.webp");
+      touch("$packsDir/p/0_abc.webp");
+      touch("$packsDir/p/0_a/background.webp");
+      addUnused();
+      await cleanUpPacks();
+      expect(tree(), used);
+    });
+
+    test("deletes the emptied directory of a used one, but not the used one", () async {
+      packs = [createPack([])..stickers = [Sticker("$packsDir/p/batch/0.webp", [], null)]];
+      touch("$packsDir/p/batch/0.webp");
+      final used = tree();
+      touch("$packsDir/p/batch/unused/0.webp");
+      touch("$packsDir/p/batch/1.webp");
+      await cleanUpPacks();
+      expect(tree(), used);
+    });
+
+    test("deletes nothing of a pack with a missing sticker", () async {
+      packs = [createPack(["0_a", "1_b"])];
+      addUnused();
+      File("$packsDir/p/1_b.webp").deleteSync();
+      final before = tree();
+      await cleanUpPacks();
+      expect(tree(), before.where((path) => !path.startsWith(".trash_")).toSet());
+    });
+
+    test("recognizes files whatever the separators in their paths", () async {
+      packsDir = "$dataDir//packs";
+      final pack = createPack(["0_a", "1_b"]);
+      pack.stickers.first
+        ..source = "$dataDir/packs/p//0_a.webp"
+        ..editorData = "$dataDir/packs//p/0_a.json"
+        ..sound = "$dataDir/packs/p///0_a.opus";
+      pack.stickers.last
+        ..source = "$dataDir/packs/p\\1_b.webp"
+        ..editorData = "$dataDir/packs\\p\\1_b.json"
+        ..sound = "$dataDir/packs/p\\\\1_b.opus";
+      pack.trayIcon = "$dataDir/packs\\p/tray.webp";
+      packs = [pack];
+      final used = tree();
+      addUnused();
+      await cleanUpPacks();
+      expect(tree(), used);
+    });
+
+    test("doesn't delete or follow links", () async {
+      final outside = touch("$dataDir/outside/0.webp");
+      packs = [createPack(["0_a"])];
+      Directory("$packsDir/p/links").createSync();
+      Link("$packsDir/p/links/directory").createSync(outside.parent.path);
+      Link("$packsDir/p/file.webp").createSync(outside.path);
+      Link("$packsDir/p/broken").createSync("$dataDir/nowhere");
+      final used = tree();
+      addUnused();
+      await cleanUpPacks();
+      expect(tree(), used);
+      expect(outside.existsSync(), isTrue);
+    });
+
+    test("finishes what an interrupted one left", () async {
+      packs = [createPack(["0_a", "1_b"])];
+      final used = tree();
+      addUnused();
+      // Stopped while deleting a pack, then after some of the files.
+      File("$packsDir/.trash_1/0.webp").deleteSync();
+      File("$packsDir/p/orphan.webp").deleteSync();
+      File("$packsDir/p/orphan/background.mp4").deleteSync();
+      Directory("$packsDir/p/empty/nested/more").deleteSync();
+      await cleanUpPacks();
+      expect(tree(), used);
+      await cleanUpPacks();
+      expect(tree(), used);
+    });
+
+    test("ignores a pack created meanwhile", () async {
+      packs = [createPack(["0_a"])];
+      final used = tree();
+      addUnused();
+      final cleanUp = cleanUpPacks();
+      packs.add(StickerPack("new", "a", "new", [], "1", false));
+      await cleanUp;
+      expect(tree(), used);
+      expect(packs, hasLength(2));
+    });
+
+    test("is done before a sticker is added", () async {
+      final pack = createPack(["0_a"]);
+      packs = [pack];
+      final used = tree();
+      addUnused();
+      await scheduleCleanUp();
+      await addToPack(pack, Uint8List(1));
+      final added = relativePath(pack.stickers.last.source, packsDir);
+      expect(tree(), {...used, added, "packs.json"});
+    });
   });
 
   group("sounds", () {
