@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:image_editor/image_editor.dart';
 import 'package:matrix_gesture_detector/matrix_gesture_detector.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/bench/old_sticker_view.dart' show OldStickerView;
 import 'package:stickers/src/checker_painter.dart';
 import 'package:stickers/src/data/editor_data.dart';
 import 'package:stickers/src/data/load_store.dart';
@@ -435,7 +436,7 @@ class _EditPageState extends State<EditPage> {
                                   onMatrixUpdate(translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix),
                               child: Stack(children: [
                                 if (_isWebpVideo)
-                                  StickerView(path: _source.path, playback: _playback)
+                                  (benchOld ? OldStickerView(path: _source.path, playback: _playback) : StickerView(path: _source.path, playback: _playback))
                                 else if (widget.mediaType == StickerMediaType.picture)
                                   Image.file(_source)
                                 else if (_controller != null && _controller!.value.isInitialized)

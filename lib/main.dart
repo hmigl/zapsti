@@ -14,7 +14,7 @@ void main() async {
   await createDirs();
   packs = [];
   await FontsRegistry.init();
-  await runBench();
+  await runBench(parts: (await benchMode()).split(",").toSet());
   await finishBench();
   exit(0);
 }

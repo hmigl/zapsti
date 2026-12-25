@@ -83,6 +83,7 @@ flutter:
     - assets/shaders/lightness_gradient.frag
   assets:
     - assets/fonts/OFL.txt
+    - assets/bench/
   fonts:
     - family: Passions Conflict
       fonts:

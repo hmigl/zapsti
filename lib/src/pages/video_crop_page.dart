@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:stickers/bench/old_gif_player.dart';
 import 'package:flutter/services.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
@@ -183,7 +184,7 @@ class _VideoCropPageState extends State<VideoCropPage> {
         _ready = true;
         _btnOpacity = 0;
       });
-      _gifPlayer = GifPlayer(widget.imagePath, info);
+      _gifPlayer = benchOld ? OldGifPlayer(widget.imagePath, info) : GifPlayer(widget.imagePath, info);
       _gifPlayer!.addListener(() => setState(() {}));
       _updateGifPlayer();
     } catch (e) {

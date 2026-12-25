@@ -2,7 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
+import 'dart:math' hide log;
+import 'dart:math' as math show log;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -20,6 +21,8 @@ import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/edit_page.dart';
+import 'package:stickers/src/pages/video_crop_page.dart';
+import 'package:stickers/src/widgets/crop_view.dart';
 import 'package:stickers/src/widgets/draw_layer.dart';
 
 const _channel = MethodChannel('bench');
@@ -58,7 +61,7 @@ class _Host extends StatelessWidget {
 }
 
 /// [parts] can be limited to try it on a desktop.
-Future<void> runBench({Set<String> parts = const {"draw", "photo"}, bool quick = false}) async {
+Future<void> runBench({Set<String> parts = const {"idle"}, bool quick = false}) async {
   WidgetsBinding.instance.addTimingsCallback(_timings.addAll);
   runApp(const _Host());
   await wait(1500);
@@ -77,6 +80,9 @@ Future<void> runBench({Set<String> parts = const {"draw", "photo"}, bool quick =
   try {
     if (parts.contains("draw")) await _draw(quick);
     if (parts.contains("photo")) await _photos(quick);
+    if (parts.contains("idle")) await _idle(quick);
+    if (parts.contains("crop")) await _crops(quick);
+    if (parts.where((part) => part.contains(":")).firstOrNull case final mode?) await _cropPeak(mode);
   } catch (e, stack) {
     log("ERROR $e ${stack.toString().split('\n').take(6).join(' | ')}");
   }
@@ -398,5 +404,247 @@ Future<void> _photos(bool quick) async {
     File(path).deleteSync();
   }
 }
+
+// ---- Idle pages ----
+
+var _shownImages = 0;
+Element? _shownElement;
+ui.Image? _lastShown;
+
+/// Counts the images that are really shown, without asking for frames.
+void _countShown(Duration _) {
+  final element = _shownElement;
+  if (element == null || !element.mounted) return;
+  final image = (element.widget as RawImage).image;
+  if (!identical(image, _lastShown)) _shownImages++;
+  _lastShown = image;
+}
+
+/// Of all threads of this process, in milliseconds.
+int _cpuTime() {
+  final stat = File("/proc/self/stat").readAsStringSync();
+  final fields = stat.substring(stat.lastIndexOf(")") + 2).split(" ");
+  return (int.parse(fields[11]) + int.parse(fields[12])) * 10;
+}
+
+Future<void> _idle(bool quick) async {
+  WidgetsBinding.instance.addPersistentFrameCallback(_countShown);
+  for (final name in ["idle.webp", "idle.gif"]) {
+    final data = await rootBundle.load("assets/bench/$name");
+    File("$mediaCacheDir/$name").writeAsBytesSync(Uint8List.sublistView(data));
+  }
+  for (final scene in ["sticker", "gif-paused", "gif-playing"]) {
+    for (var round = quick ? 0 : -1; round < (quick ? 1 : 2); round++) {
+      for (final old in [true, false]) {
+        if (_clock.elapsed > _limit) return;
+        await _idleOnce(scene, old, round, quick);
+      }
+    }
+  }
+  _page.value = const Scaffold();
+}
+
+Future<void> _idleOnce(String scene, bool old, int round, bool quick) async {
+  benchOld = old;
+  final pack = StickerPack("Bench", "Bench", "bench", [], "1", true);
+  _page.value = scene == "sticker"
+      ? EditPage(
+          pack,
+          0,
+          StickerMediaType.video,
+          key: UniqueKey(),
+          mediaPath: "$mediaCacheDir/idle.webp",
+          returnResult: true,
+        )
+      : VideoCropPage(
+          pack: pack,
+          index: 0,
+          imagePath: "$mediaCacheDir/idle.gif",
+          key: UniqueKey(),
+          returnResult: true,
+        );
+  await wait(2500);
+  if (scene == "gif-paused") {
+    await _tap(_rectOf(_find((widget) => widget is CropView)!).center);
+    await wait(2500);
+  }
+  // The largest one, as the page of GIFs also has thumbnails.
+  _shownElement = _find(
+    (widget) => widget is RawImage && (scene == "sticker" || widget.filterQuality == FilterQuality.medium),
+  );
+  await wait(300);
+  _shownImages = 0;
+  _timings.clear();
+  final first = _frame + 1;
+  final cpu = _cpuTime();
+  final clock = Stopwatch()..start();
+  await wait(round < 0 || quick ? 2000 : 10000);
+  final seconds = clock.elapsedMilliseconds / 1000;
+  final used = _cpuTime() - cpu;
+  final last = _frame;
+  final shown = _shownImages;
+  final timings = await _timingsOf(first, last);
+  log(
+    "IDLE${round < 0 ? "-warmup" : ""} $scene ${old ? "old" : "new"} round=$round seconds=${seconds.toStringAsFixed(1)} "
+    "frames=${last - first + 1} timed=${timings.length} images=$shown "
+    "cpu=${(used / seconds / 10).toStringAsFixed(1)}% of a core "
+    "raster ${stats([for (final t in timings) _ms(t.rasterDuration)])}",
+  );
+}
+
+// ---- Large photos: cropStickerFile, or decoding the photo at a smaller size in Dart ----
+
+/// Throwaway prototype. Only does what [cropStickerFile] does without a rotation or stretching.
+Future<Uint8List> _dartCrop(Rect crop, String path, {bool lossless = false}) async {
+  final buffer = await ui.ImmutableBuffer.fromFilePath(path);
+  final descriptor = await ui.ImageDescriptor.encoded(buffer);
+  buffer.dispose();
+  final full = Size(descriptor.width.toDouble(), descriptor.height.toDouble());
+  final scale = min(1.0, 512 / crop.longestSide);
+  final codec = await descriptor.instantiateCodec(
+    targetWidth: (full.width * scale).round(),
+    targetHeight: (full.height * scale).round(),
+  );
+  final image = (await codec.getNextFrame()).image;
+  codec.dispose();
+  descriptor.dispose();
+  final sx = image.width / full.width, sy = image.height / full.height;
+  final size = crop.size * (512 / crop.longestSide);
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawImageRect(
+    image,
+    Rect.fromLTRB(crop.left * sx, crop.top * sy, crop.right * sx, crop.bottom * sy),
+    Offset((512 - size.width) / 2, (512 - size.height) / 2) & size,
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+  final picture = recorder.endRecording();
+  final result = await picture.toImage(512, 512);
+  final png = Uint8List.sublistView((await result.toByteData(format: ui.ImageByteFormat.png))!);
+  picture.dispose();
+  image.dispose();
+  result.dispose();
+  if (lossless) return png;
+  final option = ImageMergeOption(canvasSize: const Size.square(512), format: const OutputFormat.webp_lossy(50))
+    ..addImage(
+      MergeImageConfig(
+        image: MemoryImageSource(png),
+        position: const ImagePosition(Offset.zero, Size.square(512)),
+      ),
+    );
+  return (await ImageMerger.mergeToMemory(option: option))!;
+}
+
+Map<String, (String, Rect)> _cropCases() => {
+  "landscape-whole": ("$dataDir/bench_1.jpg", const Rect.fromLTWH(0, 0, 4000, 3000)),
+  "landscape-small": ("$dataDir/bench_1.jpg", const Rect.fromLTWH(1500, 1100, 800, 800)),
+  "rotated-whole": ("$dataDir/bench_6.jpg", const Rect.fromLTWH(0, 0, 3000, 4000)),
+  "rotated-small": ("$dataDir/bench_6.jpg", const Rect.fromLTWH(1100, 1500, 800, 800)),
+};
+
+Future<Uint8List> _crop(bool old, String path, Rect rect, {bool lossless = false}) =>
+    old ? cropStickerFile(rect, path, 0, lossless: lossless) : _dartCrop(rect, path, lossless: lossless);
+
+Future<void> _crops(bool quick) async {
+  final jpeg = await _createPhoto();
+  File("$dataDir/bench_1.jpg").writeAsBytesSync(jpeg);
+  File("$dataDir/bench_6.jpg").writeAsBytesSync(withOrientation(jpeg, 6));
+  await wait(1500);
+  for (final MapEntry(key: name, value: (path, rect)) in _cropCases().entries) {
+    final times = {true: <double>[], false: <double>[]};
+    for (var round = -1; round < (quick ? 1 : 5); round++) {
+      for (final old in [true, false]) {
+        if (_clock.elapsed > _limit) return;
+        final clock = Stopwatch()..start();
+        await _crop(old, path, rect);
+        if (round >= 0) times[old]!.add(clock.elapsedMicroseconds / 1000);
+        await wait(400);
+      }
+    }
+    for (final old in [true, false]) {
+      log("CROP $name ${old ? "old" : "new"} time ${stats(times[old]!)}");
+    }
+  }
+  for (final MapEntry(key: name, value: (path, rect)) in _cropCases().entries) {
+    final reference = await _reference(path, rect);
+    for (final lossless in [true, false]) {
+      for (final old in [true, false]) {
+        final data = await _crop(old, path, rect, lossless: lossless);
+        log(
+          "PSNR $name ${old ? "old" : "new"} ${lossless ? "before encoding" : "webp"} "
+          "${(await _psnr(reference, data)).toStringAsFixed(2)} dB, ${data.length ~/ 1024} KB",
+        );
+      }
+    }
+  }
+}
+
+/// The average of the source pixels under every pixel of the sticker, from the photo at its full size. NaN outside it.
+Future<Float32List> _reference(String path, Rect crop) async {
+  final image = await decodeImageFromList(File(path).readAsBytesSync());
+  final width = image.width;
+  final data = Uint8List.sublistView((await image.toByteData())!);
+  image.dispose();
+  final step = crop.longestSide / 512;
+  final w = crop.width / step, h = crop.height / step;
+  final left = (512 - w) / 2, top = (512 - h) / 2;
+  final result = Float32List(512 * 512 * 3)..fillRange(0, 512 * 512 * 3, double.nan);
+  for (var y = top.ceil(); y + 1 <= top + h; y++) {
+    for (var x = left.ceil(); x + 1 <= left + w; x++) {
+      final x0 = crop.left + (x - left) * step, x1 = x0 + step, y0 = crop.top + (y - top) * step, y1 = y0 + step;
+      var r = 0.0, g = 0.0, b = 0.0, sum = 0.0;
+      for (var sy = y0.floor(); sy < y1; sy++) {
+        final wy = min(y1, sy + 1) - max(y0, sy);
+        for (var sx = x0.floor(); sx < x1; sx++) {
+          final weight = wy * (min(x1, sx + 1) - max(x0, sx));
+          final i = (sy * width + sx) * 4;
+          r += data[i] * weight;
+          g += data[i + 1] * weight;
+          b += data[i + 2] * weight;
+          sum += weight;
+        }
+      }
+      final o = (y * 512 + x) * 3;
+      result[o] = r / sum;
+      result[o + 1] = g / sum;
+      result[o + 2] = b / sum;
+    }
+    if (y % 32 == 0) await wait(0);
+  }
+  return result;
+}
+
+Future<double> _psnr(Float32List reference, Uint8List encoded) async {
+  final image = await decodeImageFromList(encoded);
+  final data = Uint8List.sublistView((await image.toByteData())!);
+  image.dispose();
+  var error = 0.0, count = 0;
+  for (var i = 0; i < 512 * 512; i++) {
+    for (var c = 0; c < 3; c++) {
+      final expected = reference[i * 3 + c];
+      if (expected.isNaN) continue;
+      error += pow(expected - data[i * 4 + c], 2);
+      count++;
+    }
+  }
+  return 10 * log10(255 * 255 / (error / count));
+}
+
+double log10(double x) => math.log(x) / ln10;
+
+/// The highest memory use of this process, which only does this one crop. [mode] is like `old:rotated-whole`.
+Future<void> _cropPeak(String mode) async {
+  final [variant, name] = mode.split(":");
+  final (path, rect) = _cropCases()[name]!;
+  await wait(1500);
+  final rss = _proc("/proc/self/status", "VmRSS"), before = _proc("/proc/self/status", "VmHWM");
+  final clock = Stopwatch()..start();
+  await _crop(variant == "old", path, rect);
+  final time = clock.elapsedMilliseconds;
+  final peak = _proc("/proc/self/status", "VmHWM");
+  log("PEAK $name $variant first=$time ms rss before=$rss hwm $before->$peak MB, added=${peak - rss} MB");
+}
+
+/// What the script that started this asked for.
+Future<String> benchMode() async => await _channel.invokeMethod<String>('mode') ?? "idle";
 
 Future<void> finishBench() => _channel.invokeMethod('finish');

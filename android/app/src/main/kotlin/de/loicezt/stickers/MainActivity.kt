@@ -113,7 +113,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "log" -> android.util.Log.i("ZapstiBench", call.arguments as String)
                 "finish" -> finishAndRemoveTask()
             }
-            result.success(null)
+            result.success(if (call.method == "mode") intent.getStringExtra("mode") else null)
         }
 
         // 1. Setup the MethodChannel to receive commands from Flutter
