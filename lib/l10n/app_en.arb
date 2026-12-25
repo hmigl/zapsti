@@ -50,7 +50,7 @@
   },
   "@@locale": "en",
   "@@author": "lolocomotive",
-  "appTitle": "Sticker maker",
+  "appTitle": "Zapsti",
   "@appTitle": {
     "description": "The title of the application"
   },

@@ -12,7 +12,7 @@
   "batchImportErrors": "Ничего не сохранено. Обрежьте или удалите отмеченные изображения и повторите попытку.",
   "@@locale": "ru",
   "@@author": "lolocomotive",
-  "appTitle": "Стикеры",
+  "appTitle": "Zapsti",
   "@appTitle": {
     "description": "Название приложения"
   },

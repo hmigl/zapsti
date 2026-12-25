@@ -2,6 +2,6 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <share-target android:targetClass="de.loicezt.stickers.MainActivity">
         <data android:mimeType="*/*" />
-        <category android:name="de.loicezt.stickers.dynamic_share_target" />
+        <category android:name="io.github.hmigl.zapsti.dynamic_share_target" />
     </share-target>
 </shortcuts>

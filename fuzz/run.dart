@@ -10,7 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-const _package = "io.github.figurinhas.link";
+const _package = "io.github.hmigl.zapsti";
 
 /// Package of the code, which is still the one of the original app.
 const _namespace = "de.loicezt.stickers";

@@ -45,7 +45,7 @@ android {
 
     defaultConfig {
         // Not the one of the original app, so that both can be installed.
-        applicationId "io.github.figurinhas.link"
+        applicationId "io.github.hmigl.zapsti"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         minSdkVersion flutter.minSdkVersion
