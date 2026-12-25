@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.annotation.NonNull
 import androidx.annotation.RequiresApi
 import de.loicezt.stickers.audio.SoundChannels
+import de.loicezt.stickers.link.LinkDownloader
 import de.loicezt.stickers.video.CropAndScale
 import de.loicezt.stickers.video.LibWebP
 import de.loicezt.stickers.video.OverlayAndEncode
@@ -43,6 +44,7 @@ class MainActivity : FlutterFragmentActivity() {
     private lateinit var cropAndScale: CropAndScale
     private lateinit var overlayAndEncode: OverlayAndEncode
     private var sound: SoundChannels? = null
+    private var links: LinkDownloader? = null
     private val scope = CoroutineScope(
         Dispatchers.Main + SupervisorJob()
     )
@@ -101,6 +103,7 @@ class MainActivity : FlutterFragmentActivity() {
         cropAndScale = CropAndScale()
         overlayAndEncode = OverlayAndEncode()
         sound = SoundChannels(this, flutterEngine.dartExecutor.binaryMessenger, scope)
+        links = LinkDownloader(this, flutterEngine.dartExecutor.binaryMessenger, scope)
         KeyboardGifInput(this, flutterEngine.dartExecutor.binaryMessenger, scope)
 
         // 1. Setup the MethodChannel to receive commands from Flutter
@@ -357,6 +360,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         previewDispatcher.close()
+        links?.cancel()
         // The engine is only configured once the activity starts.
         if (::cropAndScale.isInitialized) cropAndScale.release()
         scope.cancel()

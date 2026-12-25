@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/dialogs/app_dialog.dart';
 
 /// Faster tasks don't show a dialog, which would only flash.
@@ -9,11 +10,13 @@ const _delay = Duration(milliseconds: 300);
 /// Runs [task], behind a dialog with its progress if it takes long.
 ///
 /// The task is given a function to report its progress, from 0 to 1, along with a text to show below it if needed. The
-/// dialog is closed when this returns, or throws what [task] did.
+/// dialog is closed when this returns, or throws what [task] did. It has a button to cancel if [onCancel] is given,
+/// which has to make [task] complete.
 Future<T> runWithProgress<T>(
   NavigatorState navigator, {
   required String title,
   required Future<T> Function(void Function(double progress, [String? details]) onProgress) task,
+  VoidCallback? onCancel,
 }) async {
   final state = ValueNotifier<(double?, String?)>((null, null));
   DialogRoute<void>? route;
@@ -23,7 +26,7 @@ Future<T> runWithProgress<T>(
       route = DialogRoute<void>(
         context: navigator.context,
         barrierDismissible: false,
-        builder: (_) => _ProgressDialog(title: title, state: state),
+        builder: (_) => _ProgressDialog(title: title, state: state, onCancel: onCancel),
       ),
     );
   });
@@ -42,10 +45,11 @@ Future<T> runWithProgress<T>(
 }
 
 class _ProgressDialog extends StatelessWidget {
-  const _ProgressDialog({required this.title, required this.state});
+  const _ProgressDialog({required this.title, required this.state, this.onCancel});
 
   final String title;
   final ValueNotifier<(double?, String?)> state;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +57,9 @@ class _ProgressDialog extends StatelessWidget {
       canPop: false,
       child: AppDialog(
         title: Text(title),
+        actions: [
+          if (onCancel != null) TextButton(onPressed: onCancel, child: Text(AppLocalizations.of(context)!.cancel)),
+        ],
         content: ValueListenableBuilder(
           valueListenable: state,
           builder: (context, value, _) {

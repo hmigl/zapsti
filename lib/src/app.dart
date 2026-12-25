@@ -1,14 +1,18 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:share_handler/share_handler.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/data/link_download.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/data/storage.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
+import 'package:stickers/src/dialogs/progress_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/edit_page.dart';
@@ -53,6 +57,8 @@ class StickersAppState extends State<StickersApp> {
       homeState?.update();
     }
     handler.sharedMediaStream.listen((SharedMedia media) async {
+      // Its dialog is about to be closed, and its video would open on top of what is shared now.
+      LinkDownload.cancel();
       navigatorKey.currentState!.pushNamedAndRemoveUntil('/', (Route<dynamic> route) => false);
       if (!mounted) return;
       debugPrint("Media Stream received");
@@ -192,7 +198,14 @@ class StickersAppState extends State<StickersApp> {
   }
 
   Future<void> _processMedia(SharedMedia media) async {
-    if (media.attachments == null || media.attachments!.isEmpty) return;
+    if (media.attachments == null || media.attachments!.isEmpty) {
+      // There is no file to choose a pack for yet.
+      this.media = null;
+      final link = findLink(media.content);
+      // Not awaited, as another link can be shared meanwhile.
+      if (link != null) unawaited(_processLink(link));
+      return;
+    }
 
     final packPaths = [
       for (final attachment in media.attachments!)
@@ -225,6 +238,48 @@ class StickersAppState extends State<StickersApp> {
       _quickAdd(media, settings.defaultTitle.value, settings.defaultAuthor.value);
       this.media = null;
     }
+  }
+
+  /// Downloads the video at [link], then opens it like a shared one.
+  Future<void> _processLink(String link) async {
+    final navigator = await _waitForNavigator();
+    if (!navigator.mounted) return;
+    final String path;
+    try {
+      path = await runWithProgress(
+        navigator,
+        title: AppLocalizations.of(navigator.context)!.downloadingVideo,
+        task: (onProgress) => LinkDownload.start(link, onProgress: onProgress),
+        onCancel: LinkDownload.cancel,
+      );
+    } on PlatformException catch (e) {
+      if (e.code == LinkDownload.cancelled) return;
+      debugPrint("Couldn't download $link: $e");
+      if (!navigator.mounted) return;
+      showDialog(
+        context: navigator.context,
+        builder: (context) {
+          final l10n = AppLocalizations.of(context)!;
+          return ErrorDialog(
+            title: l10n.couldntDownloadVideo,
+            message: switch (e.code) {
+              "NO_NETWORK" => l10n.linkNoNetwork,
+              "LOGIN" => l10n.linkNeedsLogin,
+              "NO_VIDEO" => l10n.linkHasNoVideo,
+              "TOO_LONG" => l10n.linkTooLong,
+              _ => l10n.linkFailed,
+            },
+          );
+        },
+      );
+      return;
+    }
+    if (!navigator.mounted) return deleteTemporaryFile(path);
+    final video = SharedMedia(
+      attachments: [SharedAttachment(path: path, type: SharedAttachmentType.video)],
+    );
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => SelectPackPage(video)));
+    homeState?.update();
   }
 
   Future<void> _quickAdd(SharedMedia media, String defaultTitle, String defaultAuthor) async {

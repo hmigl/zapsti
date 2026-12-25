@@ -211,5 +211,12 @@
   "keyboardGif": "GIF von der Tastatur",
   "keyboardGifSubtitle": "GIFs mit Gboard und anderen suchen",
   "keyboardGifHint": "GIF auswählen",
-  "keyboardGifHelp": "Öffne die GIFs deiner Tastatur und tippe auf eins. Nicht alle Tastaturen haben welche."
+  "keyboardGifHelp": "Öffne die GIFs deiner Tastatur und tippe auf eins. Nicht alle Tastaturen haben welche.",
+  "downloadingVideo": "Video wird heruntergeladen…",
+  "couldntDownloadVideo": "Video konnte nicht heruntergeladen werden",
+  "linkNoNetwork": "Überprüfe deine Internetverbindung.",
+  "linkNeedsLogin": "Die Seite verlangt eine Anmeldung für dieses Video. Speichere das Video auf deinem Handy und teile die Datei mit dieser App.",
+  "linkHasNoVideo": "Unter diesem Link gibt es kein Video.",
+  "linkTooLong": "Das Video ist ein Livestream, länger als 10 Minuten oder größer als 200 MB.",
+  "linkFailed": "Die Seite hat sich vielleicht geändert, oder das Video ist nicht öffentlich. Versuche es später erneut, oder speichere das Video auf deinem Handy und teile die Datei mit dieser App."
 }

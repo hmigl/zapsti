@@ -211,5 +211,12 @@
   "keyboardGif": "GIF du clavier",
   "keyboardGifSubtitle": "Chercher des GIF avec Gboard et d'autres",
   "keyboardGifHint": "Choisir un GIF",
-  "keyboardGifHelp": "Ouvrez les GIF de votre clavier et touchez-en un. Tous les claviers n'en ont pas."
+  "keyboardGifHelp": "Ouvrez les GIF de votre clavier et touchez-en un. Tous les claviers n'en ont pas.",
+  "downloadingVideo": "Téléchargement de la vidéo…",
+  "couldntDownloadVideo": "Impossible de télécharger la vidéo",
+  "linkNoNetwork": "Vérifiez votre connexion internet.",
+  "linkNeedsLogin": "Le site demande de se connecter pour voir cette vidéo. Enregistrez-la sur votre téléphone et partagez le fichier avec cette application.",
+  "linkHasNoVideo": "Il n'y a pas de vidéo dans ce lien.",
+  "linkTooLong": "La vidéo est un direct, dure plus de 10 minutes ou dépasse 200 Mo.",
+  "linkFailed": "Le site a peut-être changé, ou la vidéo n'est pas publique. Réessayez plus tard, ou enregistrez la vidéo sur votre téléphone et partagez le fichier avec cette application."
 }
