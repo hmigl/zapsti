@@ -114,10 +114,18 @@ void main() {
       final webp = _animation(const [_Frame(0, 0, 64, red), _Frame(0, 0, 32, green)]);
       await expectLater(GifTranscoder.fitSticker(webp.sublist(0, webp.length - 20)), throwsFormatException);
     });
+
+    test("can't be read when the canvas is huge", () async {
+      // The bytes of the first one don't fit in 32 bits.
+      for (final size in [32768, 30000, 16383]) {
+        final webp = _animation(const [_Frame(0, 0, 64, red), _Frame(0, 0, 32, green)], canvasSize: size);
+        await expectLater(GifTranscoder.fitSticker(webp), throwsFormatException, reason: "$size");
+      }
+    });
   }, skip: skipWithoutNativeLibrary);
 }
 
-/// A square filled with [color], in an animation of 64x64 pixels.
+/// A square filled with [color], in an animation of 64x64 pixels unless it's given another size.
 class _Frame {
   final int x, y, size;
   final List<int> color;
@@ -127,13 +135,13 @@ class _Frame {
 }
 
 /// img.encodeWebP can't create frames that are smaller, blended or cleared.
-Uint8List _animation(List<_Frame> frames) {
+Uint8List _animation(List<_Frame> frames, {int canvasSize = 64}) {
   List<int> number(int value, int bytes) => [for (var i = 0; i < bytes; i++) value >> (8 * i) & 255];
   List<int> chunk(String name, List<int> data) => [
     ...name.codeUnits, ...number(data.length, 4), ...data, if (data.length.isOdd) 0, //
   ];
   final chunks = [
-    ...chunk("VP8X", [0x12, 0, 0, 0, ...number(63, 3), ...number(63, 3)]),
+    ...chunk("VP8X", [0x12, 0, 0, 0, ...number(canvasSize - 1, 3), ...number(canvasSize - 1, 3)]),
     ...chunk("ANIM", number(0, 6)),
     for (final frame in frames)
       ...chunk("ANMF", [

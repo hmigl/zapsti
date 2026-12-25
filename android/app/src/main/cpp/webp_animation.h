@@ -16,7 +16,7 @@ public:
     /** [data] must stay valid. */
     explicit WebpAnimation(const WebPData &data);
 
-    /** 0 if it can't be read. */
+    /** 0 if it can't be read, or is too large. */
     int width = 0, height = 0;
 
     /**

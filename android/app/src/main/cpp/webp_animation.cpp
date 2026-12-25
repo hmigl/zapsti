@@ -11,6 +11,9 @@ namespace {
 /** Of the frames decoded at once, unless a single one is larger. */
 constexpr size_t kMaxPixelsAhead = 8'000'000;
 
+/** Of the canvas, like for GIFs. Its size in bytes must also fit in 32 bits. */
+constexpr uint64_t kMaxPixels = 50'000'000;
+
 } // namespace
 
 WebpAnimation::WebpAnimation(const WebPData &data) {
@@ -19,8 +22,11 @@ WebpAnimation::WebpAnimation(const WebPData &data) {
     if (WebPGetFeatures(data.bytes, data.size, &features) != VP8_STATUS_OK) return;
     demuxer.reset(WebPDemux(&data));
     if (demuxer == nullptr) return;
-    width = static_cast<int>(WebPDemuxGetI(demuxer.get(), WEBP_FF_CANVAS_WIDTH));
-    height = static_cast<int>(WebPDemuxGetI(demuxer.get(), WEBP_FF_CANVAS_HEIGHT));
+    const uint32_t canvasWidth = WebPDemuxGetI(demuxer.get(), WEBP_FF_CANVAS_WIDTH);
+    const uint32_t canvasHeight = WebPDemuxGetI(demuxer.get(), WEBP_FF_CANVAS_HEIGHT);
+    if (static_cast<uint64_t>(canvasWidth) * canvasHeight > kMaxPixels) return;
+    width = static_cast<int>(canvasWidth);
+    height = static_cast<int>(canvasHeight);
     count = static_cast<int>(WebPDemuxGetI(demuxer.get(), WEBP_FF_FRAME_COUNT));
     canvas.resize(static_cast<size_t>(width) * height * 4);
 }
