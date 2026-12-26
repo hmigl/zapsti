@@ -21,10 +21,12 @@ import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/fonts_manager_page.dart';
+import 'package:stickers/src/pages/sticker_pack_page.dart';
 import 'package:stickers/src/pages/sticker_packs_page.dart';
 import 'package:stickers/src/settings/settings.dart';
 import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/theme/palette.dart';
+import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 import 'package:stickers/src/widgets/text_layer.dart';
 
 /// Nothing must overflow on a small screen, also with a keyboard, which most layouts found by fuzz/run.dart did.
@@ -89,6 +91,7 @@ void main() {
     "EditFontDialog": () => EditFontDialog(FontsRegistryEntry(longText, FontType.custom)),
     "GoogleFontsConfirmationDialog": () => const GoogleFontsConfirmationDialog(),
     "StickerPacksPage": () => const StickerPacksPage(),
+    "StickerPackPage": () => StickerPackPage(pack(), () {}),
     "TextLayer": () => Center(
       child: SizedBox.square(
         dimension: 250,
@@ -167,6 +170,56 @@ void main() {
       }
     }
   });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets("a pack fits with text at $scale, also while selecting, reordering and undoing", (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final size in const [Size(320, 640), Size(640, 320)]) {
+        for (final locale in AppLocalizations.supportedLocales) {
+          tester.view.physicalSize = size;
+          final full = pack();
+          full.stickers = [
+            for (var i = 0; i < 30; i++) Sticker("$packsDir/$i.webp", ["x"], null),
+          ];
+          Future<void> check(String state) async {
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: "$size, $locale, $state");
+          }
+
+          for (final shown in [pack()..stickers.clear(), full]) {
+            await tester.pumpWidget(
+              MaterialApp(
+                key: UniqueKey(),
+                theme: buildTheme(Brightness.light),
+                locale: locale,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: StickerPackPage(shown, () {}),
+              ),
+            );
+            await check("${shown.stickers.length} stickers");
+          }
+          await tester.tap(find.byIcon(Icons.more_vert_rounded));
+          await check("menu");
+          await tester.tap(find.byType(PopupMenuItem<VoidCallback>).at(1));
+          await check("reordering");
+          await tester.tap(find.byType(FilledButton));
+          await check("reordered");
+          await tester.longPress(find.byType(StickerThumbnail).first);
+          await check("selecting");
+          expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+          await tester.tap(find.byType(FilledButton).last);
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.byType(SnackBar), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: "$size, $locale, undoing");
+        }
+      }
+    });
+  }
 
   testWidgets("a text layer stays at the same place when it fits", (tester) async {
     await tester.pumpWidget(

@@ -9,13 +9,13 @@ import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/default_page.dart';
-import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/bottom_actions.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
 import 'package:stickers/src/widgets/empty_state.dart';
 import 'package:stickers/src/widgets/fitted_label.dart';
+import 'package:stickers/src/widgets/select_all_button.dart';
 import 'package:stickers/src/widgets/sticker_pack_preview_card.dart';
 
 class StickerPacksPage extends StatefulWidget {
@@ -122,27 +122,11 @@ class StickerPacksPageState extends State<StickerPacksPage> {
     update();
   }
 
-  Widget _buildSelectAll(BuildContext context) {
+  Widget _buildSelectAll() {
     final bool allSelected = _selectedPacks.length == packs.length;
-    final String label = allSelected
-        ? AppLocalizations.of(context)!.deselectAll
-        : AppLocalizations.of(context)!.selectAll;
-    final Color active = AppColors.of(context).active;
-    void toggle() => setState(() => allSelected ? _selectedPacks.clear() : _selectedPacks.addAll(packs));
-
-    // The text would leave no room for the title.
-    if (hasLargeText(context) || MediaQuery.sizeOf(context).width < 340) {
-      return IconButton(
-        tooltip: label,
-        icon: Icon(allSelected ? Icons.deselect_rounded : Icons.select_all_rounded),
-        color: active,
-        onPressed: toggle,
-      );
-    }
-    return TextButton(
-      style: TextButton.styleFrom(foregroundColor: active),
-      onPressed: toggle,
-      child: Text(label),
+    return SelectAllButton(
+      allSelected: allSelected,
+      onPressed: () => setState(() => allSelected ? _selectedPacks.clear() : _selectedPacks.addAll(packs)),
     );
   }
 
@@ -178,7 +162,7 @@ class StickerPacksPageState extends State<StickerPacksPage> {
           Padding(
             padding: const EdgeInsets.only(right: Space.xs),
             child: _isSelectionMode
-                ? _buildSelectAll(context)
+                ? _buildSelectAll()
                 : IconButton(
                     tooltip: localizations.settings,
                     color: theme.colorScheme.onSurfaceVariant,

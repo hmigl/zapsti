@@ -9,6 +9,7 @@ import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/widgets/bottom_actions.dart';
 import 'package:stickers/src/widgets/empty_state.dart';
+import 'package:stickers/src/widgets/selection_mark.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
 /// A pack in a list: its icon, name, number of stickers and some of them.
@@ -153,7 +154,6 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     return SizedBox.square(
       dimension: _size,
       child: Stack(
@@ -166,37 +166,9 @@ class _Cover extends StatelessWidget {
               borderRadius: Corner.medium,
               child: StickerThumbnail(file: File(path!), targetSize: _size),
             ),
-          if (isSelected) ...[
-            // Separates the ring from a picture of the same color.
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: Corner.medium,
-                border: Border.all(color: Theme.of(context).colorScheme.surface, width: 4),
-              ),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: Corner.medium,
-                border: Border.all(color: colors.active, width: 3),
-              ),
-            ),
-          ],
+          if (isSelected) const SelectionRing(gap: 1),
           if (isSelectionMode)
-            Positioned(
-              top: Space.xs,
-              right: Space.xs,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  // White and black on purpose: the mark sits on a picture of any color.
-                  color: isSelected ? colors.active : Colors.black38,
-                  border: isSelected ? null : Border.all(color: Colors.white, width: 2),
-                ),
-                child: isSelected ? Icon(Icons.check_rounded, size: 16, color: colors.onActive) : null,
-              ),
-            ),
+            Positioned(top: Space.xs, right: Space.xs, child: SelectionMark(isSelected: isSelected, size: 22)),
         ],
       ),
     );

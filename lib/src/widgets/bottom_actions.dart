@@ -44,7 +44,7 @@ class SquareAction extends StatelessWidget {
 
   final IconData icon;
   final String tooltip;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +54,7 @@ class SquareAction extends StatelessWidget {
       onPressed: onPressed,
       style: IconButton.styleFrom(
         fixedSize: const Size.square(52),
+        disabledBackgroundColor: Theme.of(context).colorScheme.surfaceContainer,
         shape: const RoundedRectangleBorder(borderRadius: Corner.medium),
       ),
     );

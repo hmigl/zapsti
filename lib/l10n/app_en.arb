@@ -213,14 +213,6 @@
       }
     }
   },
-  "deleteSelectedStickers": "Delete {count} stickers?",
-  "@deleteSelectedStickers": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "selectAll": "Select all",
   "deselectAll": "Deselect all",
   "reorderStickers": "Reorder stickers",
@@ -333,5 +325,55 @@
   "linkNeedsLogin": "The site asks to log in to see this video. Save the video on your phone and share the file with this app instead.",
   "linkHasNoVideo": "There is no video in this link.",
   "linkTooLong": "The video is a live stream, longer than 10 minutes or larger than 200 MB.",
-  "linkFailed": "The site may have changed, or the video isn't public. Try again later, or save the video on your phone and share the file with this app."
+  "linkFailed": "The site may have changed, or the video isn't public. Try again later, or save the video on your phone and share the file with this app.",
+  "addSticker": "Add sticker",
+  "stickersOfLimit": "{count} of {limit} stickers",
+  "@stickersOfLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "packFull": "{count} of {limit} stickers · pack full",
+  "@packFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "stickersDeleted": "{count, plural, =1{1 sticker deleted} other{{count} stickers deleted}}",
+  "@stickersDeleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickerNumber": "Sticker {number}",
+  "@stickerNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "emptyPack": "This pack is looking dull",
+  "emptyPackHint": "Start with a photo.",
+  "emptyAnimatedPackHint": "Start with a video or a GIF.",
+  "moreActions": "More actions",
+  "editNameAndIcon": "Edit name and icon",
+  "deleteThisPack": "Delete pack",
+  "reorder": "Reorder",
+  "reorderHint": "Hold and drag, or tap and use the arrows",
+  "moveBack": "Move back",
+  "moveForward": "Move forward",
+  "exportPack": "Export pack"
 }

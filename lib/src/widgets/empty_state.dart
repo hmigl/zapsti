@@ -15,10 +15,7 @@ class EmptyState extends StatelessWidget {
     final theme = Theme.of(context);
     Widget ghost(double degrees) => Transform.rotate(
       angle: degrees * pi / 180,
-      child: SizedBox.square(
-        dimension: 88,
-        child: CustomPaint(painter: _DashedBorderPainter(theme.colorScheme.outline)),
-      ),
+      child: const SizedBox.square(dimension: 88, child: DashedBorder()),
     );
     return Center(
       child: SingleChildScrollView(
@@ -97,6 +94,17 @@ class _BoredFacePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BoredFacePainter oldDelegate) => color != oldDelegate.color;
+}
+
+/// Outlines a place that a sticker can take.
+class DashedBorder extends StatelessWidget {
+  const DashedBorder({super.key, this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _DashedBorderPainter(Theme.of(context).colorScheme.outline), child: child);
 }
 
 class _DashedBorderPainter extends CustomPainter {
