@@ -254,12 +254,37 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     final square = find.ancestor(of: find.byType(EditableText), matching: find.byType(FittedBox));
-    expect(tester.getSize(find.byType(EditableText)).width, canvasSide);
+    // Plus the room for the cursor, which leaves the canvas width to the text.
+    expect(tester.getSize(find.byType(EditableText)).width, canvasSide + 3);
     final box = tester.renderObject<RenderBox>(find.byType(EditableText));
     final shown = box.localToGlobal(Offset(canvasSide, 0)).dx - box.localToGlobal(Offset.zero).dx;
     // Scaled down as much as the sticker is.
     expect(shown, closeTo(tester.getSize(square).shortestSide, 1));
     expect(shown, lessThan(canvasSide));
+  });
+
+  testWidgets("turning the phone keeps the chosen color in view and the title in line", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    await openText(tester);
+    tester.widget<TextEditingDialog>(find.byType(TextEditingDialog)).parent.text.textColor =
+        Color(Colors.blueGrey.toARGB32());
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+
+    // With a cutout on the left.
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(left: 60);
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    final dot = tester.getRect(find.byWidgetPredicate((w) => w is ColorDot && w.isSelected));
+    expect(dot.left, greaterThanOrEqualTo(400));
+    expect(dot.right, lessThanOrEqualTo(800));
+    final title = find.descendant(of: find.byType(TextEditingDialog), matching: find.text("Text"));
+    expect(tester.getRect(title).left, closeTo(400 + 16, 1));
   });
 
   testWidgets("screen readers get the names of colors and what emojis are for", (tester) async {

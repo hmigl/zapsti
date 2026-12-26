@@ -41,6 +41,9 @@ class TextEditingDialog extends StatefulWidget {
 }
 
 class _TextEditingDialogState extends State<TextEditingDialog> {
+  /// The width [EditableText] doesn't use for text: its cursor and the gap before it.
+  static const _cursorSpace = 3.0;
+
   late int _font = FontsRegistry.indexOf(widget.parent.text.fontName);
   int _currentTool = 0;
 
@@ -62,7 +65,6 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
       _font = 0;
       widget.parent.text.fontName = FontsRegistry.at(0).family;
     }
-    _showChosen();
   }
 
   @override
@@ -72,6 +74,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
     final screen = MediaQuery.sizeOf(context);
     if (screen == _screen) return;
     _screen = screen;
+    _showChosen();
     // Once that text is hidden.
     WidgetsBinding.instance.addPostFrameCallback((_) => _captureSticker());
   }
@@ -126,7 +129,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
             children: [
               if (widget.parent.text.background.a != 0 && widget.controller.text.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(right: 3.0),
+                  padding: const EdgeInsets.only(right: _cursorSpace),
                   child: Center(
                     // Invisible copy of the text, to size the background like in the layer
                     child: Stack(
@@ -159,7 +162,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.only(right: 3.0),
+                padding: const EdgeInsets.only(right: _cursorSpace),
                 // Its outline. As wide as the field, so that lines break at the same places.
                 child: SizedBox(
                   width: double.infinity,
@@ -217,13 +220,23 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
               color: Colors.black,
               // Laid out like on the canvas and scaled as a whole, so that the text keeps its size on the sticker.
               child: FittedBox(
-                child: SizedBox.square(
-                  dimension: _canvasSide ?? constraints.maxWidth,
+                child: SizedBox(
+                  // As much wider than the sticker as the field keeps for the cursor, so that lines break alike.
+                  width: (_canvasSide ?? constraints.maxWidth) + _cursorSpace,
+                  height: _canvasSide ?? constraints.maxWidth,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      if (_sticker != null) RawImage(image: _sticker, fit: BoxFit.contain),
-                      const ColoredBox(color: Colors.black54),
+                      Padding(
+                        padding: const EdgeInsets.only(right: _cursorSpace),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (_sticker != null) RawImage(image: _sticker, fit: BoxFit.contain),
+                            const ColoredBox(color: Colors.black54),
+                          ],
+                        ),
+                      ),
                       Center(child: SingleChildScrollView(reverse: true, child: textField)),
                     ],
                   ),
@@ -310,7 +323,12 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
                     child: SafeArea(right: false, minimum: const EdgeInsets.symmetric(vertical: Space.sm), child: preview),
                   ),
                   Expanded(
-                    child: SafeArea(left: false, child: SingleChildScrollView(child: Column(children: [header, toolbar]))),
+                    // The left side of the screen is the preview's.
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: true,
+                      child: SafeArea(child: SingleChildScrollView(child: Column(children: [header, toolbar]))),
+                    ),
                   ),
                 ],
               )
