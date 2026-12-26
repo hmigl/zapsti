@@ -57,6 +57,9 @@ class StickerPackPageState extends State<StickerPackPage> {
   /// Whether the finger that started the selection is still down.
   bool _isDragSelecting = false;
 
+  /// The message that lets the user undo the last deletion, while it is shown.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undoMessage;
+
   bool _isReorderMode = false;
 
   /// The sticker that the arrows move.
@@ -65,6 +68,8 @@ class StickerPackPageState extends State<StickerPackPage> {
   /// The sticker being dragged to another place, and where it was.
   Sticker? _dragged;
   int _draggedFrom = 0;
+  Offset _dragPosition = Offset.zero;
+  double _dragSize = 0;
   EdgeDraggingAutoScroller? _autoScroller;
 
   List<Sticker> get _stickers => widget.pack.stickers;
@@ -82,6 +87,8 @@ class StickerPackPageState extends State<StickerPackPage> {
       _toggleStickerSelection(index);
       return;
     }
+    // The editor finds the sticker by its index, which undoing would change.
+    _dismissUndo();
     showDialog(
       context: context,
       builder: ((context) => StickerDialog(widget.pack, index)),
@@ -91,7 +98,8 @@ class StickerPackPageState extends State<StickerPackPage> {
   }
 
   void _onStickerLongPress(BuildContext itemContext, int index) {
-    _isDragSelecting = true;
+    // The add tile is already gone if others were selected before, and must not come back below the finger.
+    _isDragSelecting = !_isSelectionMode;
     DragSelectRegion.start(itemContext, index);
   }
 
@@ -145,12 +153,40 @@ class StickerPackPageState extends State<StickerPackPage> {
     });
   }
 
+  void _dismissUndo() {
+    if (_undoMessage != null) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  }
+
   void _drag(BuildContext itemContext, Sticker sticker) {
     setState(() {
       _dragged = sticker;
       _draggedFrom = _stickers.indexOf(sticker);
       _picked = null;
-      _autoScroller = EdgeDraggingAutoScroller(Scrollable.of(itemContext), velocityScalar: 20);
+      _autoScroller = EdgeDraggingAutoScroller(
+        Scrollable.of(itemContext),
+        velocityScalar: 20,
+        onScrollViewScrolled: _onDragScrolled,
+      );
+    });
+  }
+
+  void _scrollAtEdge() => _autoScroller?.startAutoScrollIfNecessary(
+    Rect.fromCenter(center: _dragPosition, width: _dragSize, height: _dragSize),
+  );
+
+  /// Keeps scrolling and moving the sticker while the finger is still, as [DragTarget] only notices when it moves.
+  void _onDragScrolled() {
+    if (!mounted || _dragged == null) return;
+    _scrollAtEdge();
+    // The tiles are only in their new places after the layout.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final dragged = _dragged;
+      if (!mounted || dragged == null) return;
+      final index = _stickers.indexWhere((sticker) {
+        final tile = _tileKey(sticker).currentContext?.findRenderObject();
+        return tile is RenderBox && tile.hasSize && tile.size.contains(tile.globalToLocal(_dragPosition));
+      });
+      if (index >= 0 && _stickers[index] != dragged) _moveTo(dragged, index);
     });
   }
 
@@ -203,7 +239,9 @@ class StickerPackPageState extends State<StickerPackPage> {
         },
       ),
     );
+    _undoMessage = snackBar;
     await snackBar.closed;
+    if (_undoMessage == snackBar) _undoMessage = null;
     if (undone) return;
     // Only deleted once packs.json no longer refers to them. If the app is closed before, it does it when it starts.
     await saved;
@@ -259,7 +297,11 @@ class StickerPackPageState extends State<StickerPackPage> {
     return PopScope(
       canPop: !_isSelectionMode && !_isReorderMode,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
+        if (didPop) {
+          // Opening the pack again shows another page, which undoing would not update.
+          _dismissUndo();
+          return;
+        }
         if (_isSelectionMode) {
           setState(() => _selectedIndices.clear());
         } else if (_isReorderMode) {
@@ -480,9 +522,11 @@ class StickerPackPageState extends State<StickerPackPage> {
         maxSimultaneousDrags: _dragged == null || _dragged == sticker ? 1 : 0,
         delay: const Duration(milliseconds: 250),
         onDragStarted: () => _drag(context, sticker),
-        onDragUpdate: (details) => _autoScroller?.startAutoScrollIfNecessary(
-          Rect.fromCenter(center: details.globalPosition, width: size, height: size),
-        ),
+        onDragUpdate: (details) {
+          _dragPosition = details.globalPosition;
+          _dragSize = size;
+          _scrollAtEdge();
+        },
         onDragEnd: (_) => _drop(),
         feedback: Container(
           width: size * 1.1,

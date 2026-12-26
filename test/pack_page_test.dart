@@ -1,14 +1,19 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:share_handler/share_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/app.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
+import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/sticker_pack_page.dart';
 import 'package:stickers/src/settings/settings.dart';
@@ -347,4 +352,99 @@ void main() {
     expect(pack.imageDataVersion, "2");
     await work(tester);
   });
+
+  testWidgets("opening a sticker gives up on undoing, as the editor would save over another one", (tester) async {
+    await open(tester, 3);
+    // The dialog loads it.
+    File(pack.stickers[1].source).writeAsBytesSync(
+      base64Decode("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA="),
+    );
+    await delete(tester, [0]);
+    await tester.tap(sticker(1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(StickerDialog), findsOneWidget);
+    expect(find.text("Undo"), findsNothing);
+    await work(tester);
+    expect(files(), "1 2");
+  });
+
+  testWidgets("leaving the pack gives up on undoing", (tester) async {
+    await open(tester, 3);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.pushReplacement(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+    navigator.push(MaterialPageRoute<void>(builder: (_) => StickerPackPage(pack, () {})));
+    await tester.pumpAndSettle();
+    await delete(tester, [0]);
+    expect(find.text("Undo"), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(StickerPackPage), findsNothing);
+    expect(find.text("Undo"), findsNothing);
+    await work(tester);
+    expect(files(), "1 2");
+  });
+
+  testWidgets("sharing something to the app gives up on undoing, as the pack could exceed its limit", (tester) async {
+    final handler = _ShareHandler();
+    ShareHandlerPlatform.instance = handler;
+    await open(tester, 3);
+    await tester.pumpWidget(const StickersApp());
+    await tester.pumpAndSettle();
+    navigatorKey.currentState!.pushNamed(StickerPackPage.routeName, arguments: pack);
+    await tester.pumpAndSettle();
+    await delete(tester, [0]);
+    expect(find.text("Undo"), findsWidgets);
+    handler.shared.add(SharedMedia());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text("Undo"), findsNothing);
+    await work(tester);
+    expect(files(), "1 2");
+  });
+
+  testWidgets("holding another sticker does not move them below the finger", (tester) async {
+    await open(tester, 9);
+    await tester.longPress(sticker(1));
+    await tester.pumpAndSettle();
+    final place = tester.getCenter(sticker(5));
+    final gesture = await tester.startGesture(place);
+    await tester.pump(const Duration(seconds: 1));
+    await gesture.moveBy(const Offset(3, 3));
+    await tester.pump();
+    expect(tester.getCenter(sticker(5)), place);
+    expect(find.text("2 selected"), findsOneWidget);
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets("a sticker held still at the edge follows the scrolling", (tester) async {
+    await open(tester, 30);
+    await menu(tester, "Reorder stickers");
+    final gesture = await tester.startGesture(tester.getCenter(sticker(0)));
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.moveTo(const Offset(180, 700));
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(pack.stickers.indexWhere((s) => s.source.endsWith("/0.webp")), greaterThan(24));
+    expect(pack.imageDataVersion, "2");
+    await work(tester);
+  });
+}
+
+class _ShareHandler extends ShareHandlerPlatform {
+  final shared = StreamController<SharedMedia>.broadcast();
+
+  @override
+  Future<SharedMedia?> getInitialSharedMedia() async => null;
+
+  @override
+  Stream<SharedMedia> get sharedMediaStream => shared.stream;
 }

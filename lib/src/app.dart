@@ -183,6 +183,9 @@ class StickersAppState extends State<StickersApp> {
   }
 
   Future<void> _processMedia(SharedMedia media) async {
+    // Undoing a deletion after adding what was shared could exceed the limit of a pack.
+    final context = navigatorKey.currentContext;
+    if (context != null) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     if (media.attachments == null || media.attachments!.isEmpty) {
       // There is no file to choose a pack for yet.
       this.media = null;
