@@ -1,0 +1,322 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stickers/src/widgets/color_swatches.dart';
+import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/data/sticker.dart';
+import 'package:stickers/src/data/sticker_pack.dart';
+import 'package:stickers/src/dialogs/edit_text_dialog.dart';
+import 'package:stickers/src/fonts_api/fonts_registry.dart';
+import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/pages/crop_page.dart';
+import 'package:stickers/src/pages/edit_page.dart';
+import 'package:stickers/src/settings/settings.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
+import 'package:stickers/src/widgets/text_layer.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory root;
+
+  late Directory fonts;
+  tearDownAll(() => fonts.deleteSync(recursive: true));
+
+  setUpAll(() async {
+    // The font of tests is much wider than any other.
+    final font = File("assets/fonts/Geist.ttf").readAsBytesSync();
+    await (FontLoader(Palette.fontFamily)..addFont(Future.value(ByteData.sublistView(font)))).load();
+    fonts = Directory.systemTemp.createTempSync("editor_layout_test_fonts");
+    dataDir = fonts.path.replaceAll("\\", "/");
+    await FontsRegistry.init();
+  });
+
+  setUp(() async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel("de.loicezt.stickers/sound"),
+      (call) async => call.method == "requestMicrophone" ? true : null,
+    );
+    messenger.setMockStreamHandler(
+      const EventChannel("de.loicezt.stickers/record"),
+      MockStreamHandler.inline(onListen: (_, sink) => sink.success(.5)),
+    );
+    SharedPreferences.setMockInitialValues({});
+    settings = await Settings.load();
+    root = Directory.systemTemp.createTempSync("editor_layout_test");
+    packsDir = dataDir = previewsDir = mediaCacheDir = cacheDir = root.path.replaceAll("\\", "/");
+    packs = [];
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  Future<void> open(WidgetTester tester, Locale locale) async {
+    final background = File("$packsDir/background.png");
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final image = await recorder.endRecording().toImage(8, 8);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      background.writeAsBytesSync(Uint8List.sublistView(data!));
+    });
+    final pack = StickerPack("A very long name of a pack that doesn't fit", "a", "a", [
+      Sticker(background.path, ["x", "y", "z"], null),
+    ], "1", false);
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: buildTheme(Brightness.light),
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: EditPage(pack, 0, StickerMediaType.picture, mediaPath: background.path),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets("the editor and its tools fit with text at $scale", (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final size in const [Size(320, 640), Size(360, 800), Size(640, 320)]) {
+        for (final locale in AppLocalizations.supportedLocales) {
+          tester.view.physicalSize = size;
+          tester.view.viewInsets = FakeViewPadding.zero;
+          await open(tester, locale);
+          Future<void> check(String state) async {
+            await tester.pump(const Duration(seconds: 1));
+            expect(tester.takeException(), isNull, reason: "$size, $locale, $state");
+          }
+
+          await check("editor");
+          await tester.ensureVisible(find.byIcon(Icons.volume_up_outlined));
+          await tester.pump();
+          await tester.tap(find.byIcon(Icons.volume_up_outlined));
+          await tester.pump();
+          await check("sound sheet");
+          await tester.tap(find.byIcon(Icons.mic_none));
+          await tester.pump();
+          await check("countdown");
+          await tester.tap(find.byIcon(Icons.close));
+          await check("cancelled");
+          await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
+          await tester.pump();
+          await tester.tap(find.byIcon(Icons.edit_outlined));
+          await check("drawing");
+          await tester.tap(find.byType(FilledButton).last);
+          await check("done drawing");
+          await tester.ensureVisible(find.byIcon(Icons.title));
+          await tester.pump();
+          await tester.tap(find.byIcon(Icons.title));
+          await check("text");
+          await check("text dialog");
+          expect(find.byType(TextEditingDialog), findsOneWidget);
+          // New texts use the first font.
+          final dialog = tester.widget<TextEditingDialog>(find.byType(TextEditingDialog));
+          expect(dialog.parent.text.fontName, FontsRegistry.at(0).family);
+          for (final keyboard in [0.0, size.height > size.width ? 280.0 : 160.0]) {
+            tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+            for (final tool in [
+              Icons.text_format,
+              Icons.format_size,
+              Icons.water_drop_outlined,
+              Icons.adjust,
+              Icons.indeterminate_check_box_outlined,
+            ]) {
+              await tester.ensureVisible(find.byIcon(tool));
+              await tester.pump();
+              await tester.tap(find.byIcon(tool));
+              await check("$tool, keyboard of $keyboard");
+            }
+          }
+        }
+      }
+    });
+  }
+
+  testWidgets("the text screen reaches the edges and remembers what was chosen", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.padding = const FakeViewPadding(top: 40, bottom: 30);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    await tester.tap(find.byIcon(Icons.title));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.getRect(find.byType(TextEditingDialog)), const Rect.fromLTWH(0, 0, 360, 800));
+    expect(tester.getRect(find.byType(FilledButton).last).top, greaterThanOrEqualTo(40));
+    expect(tester.getRect(find.byIcon(Icons.indeterminate_check_box_outlined)).bottom, lessThanOrEqualTo(770));
+
+    Future<void> openTool(IconData icon) async {
+      await tester.tap(find.byIcon(icon));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    ScrollPosition fonts() => tester
+        .state<ScrollableState>(
+          find.descendant(of: find.byKey(const PageStorageKey("fonts")), matching: find.byType(Scrollable)),
+        )
+        .position;
+    fonts().jumpTo(fonts().maxScrollExtent);
+    await tester.pump();
+    final left = fonts().pixels;
+    expect(left, greaterThan(0));
+
+    // As loaded from a saved sticker.
+    tester.widget<TextEditingDialog>(find.byType(TextEditingDialog)).parent.text.textColor =
+        Color(Colors.red.toARGB32());
+    await openTool(Icons.water_drop_outlined);
+    expect(find.byWidgetPredicate((w) => w is ColorDot && w.isSelected), findsOneWidget);
+
+    await openTool(Icons.text_format);
+    expect(fonts().pixels, left);
+  });
+
+  Future<void> openText(WidgetTester tester) async {
+    await tester.tap(find.byIcon(Icons.title));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets("held sideways, the canvas stays above the system bar", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+
+    final canvas = find.ancestor(of: find.byType(CustomPaint), matching: find.byType(RepaintBoundary)).first;
+    expect(tester.getRect(find.byType(EditPage)).height, 360);
+    expect(tester.getRect(canvas).bottom, lessThanOrEqualTo(360 - 48));
+  });
+
+  testWidgets("the chosen font and color can be seen", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, const Locale("en"));
+    await openText(tester);
+
+    void expectInView(Finder chosen) {
+      expect(chosen, findsOneWidget);
+      expect(tester.getRect(chosen).left, greaterThanOrEqualTo(0));
+      expect(tester.getRect(chosen).right, lessThanOrEqualTo(360));
+    }
+
+    final dot = find.byWidgetPredicate((w) => w is ColorDot && w.isSelected);
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+    expectInView(dot);
+
+    // The last color of the row.
+    final text = tester.widget<TextEditingDialog>(find.byType(TextEditingDialog)).parent.text;
+    text.textColor = Color(Colors.blueGrey.toARGB32());
+    await tester.tap(find.byIcon(Icons.format_size));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+    expectInView(dot);
+
+    // Reopens it with the last font.
+    await tester.enterText(find.byType(EditableText).last, "hi");
+    text.fontName = FontsRegistry.at(FontsRegistry.fontCount - 1).family;
+    // Done looks for the route of the page, which it isn't under here.
+    Navigator.of(tester.element(find.byType(TextEditingDialog))).pop();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(TextEditingDialog), findsNothing);
+    await tester.tap(find.text("hi").last);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expectInView(find.byWidgetPredicate((w) => w is FontPreview && w.active));
+  });
+
+  testWidgets("text being typed keeps its size on the sticker", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    final canvas = find.ancestor(of: find.byType(CustomPaint), matching: find.byType(RepaintBoundary)).first;
+    final canvasSide = tester.getSize(canvas).width;
+    await openText(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pump(const Duration(seconds: 1));
+
+    final square = find.ancestor(of: find.byType(EditableText), matching: find.byType(FittedBox));
+    // Plus the room for the cursor, which leaves the canvas width to the text.
+    expect(tester.getSize(find.byType(EditableText)).width, canvasSide + 3);
+    final box = tester.renderObject<RenderBox>(find.byType(EditableText));
+    final shown = box.localToGlobal(Offset(canvasSide, 0)).dx - box.localToGlobal(Offset.zero).dx;
+    // Scaled down as much as the sticker is.
+    expect(shown, closeTo(tester.getSize(square).shortestSide, 1));
+    expect(shown, lessThan(canvasSide));
+  });
+
+  testWidgets("turning the phone keeps the chosen color in view and the title in line", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    await openText(tester);
+    tester.widget<TextEditingDialog>(find.byType(TextEditingDialog)).parent.text.textColor =
+        Color(Colors.blueGrey.toARGB32());
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+
+    // With a cutout on the left.
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(left: 60);
+    tester.view.physicalSize = const Size(800, 360);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    final dot = tester.getRect(find.byWidgetPredicate((w) => w is ColorDot && w.isSelected));
+    expect(dot.left, greaterThanOrEqualTo(400));
+    expect(dot.right, lessThanOrEqualTo(800));
+    final title = find.descendant(of: find.byType(TextEditingDialog), matching: find.text("Text"));
+    expect(tester.getRect(title).left, closeTo(400 + 16, 1));
+  });
+
+  testWidgets("screen readers get the names of colors and what emojis are for", (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    expect(find.bySemanticsLabel("Search emojis: x"), findsOneWidget);
+
+    await openText(tester);
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.bySemanticsLabel("White"), findsOneWidget);
+    semantics.dispose();
+  });
+
+  // Last, as the registry is shared and stays empty.
+  testWidgets("texts can be written after every font was deleted", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      while (FontsRegistry.fontCount > 0) {
+        await FontsRegistry.delete(FontsRegistry.at(0).family);
+      }
+    });
+    await open(tester, const Locale("en"));
+    await openText(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TextEditingDialog), findsOneWidget);
+    expect(find.text("More fonts"), findsOneWidget);
+  });
+}

@@ -227,15 +227,19 @@ void main() {
   group("trimming a sound", () {
     final calls = <MethodCall>[];
 
+    /// Holds the encoding back while set.
+    Completer<String>? encoding;
+
     setUp(() {
       VideoPlayerPlatform.instance = _FakeVideoPlayer();
       calls.clear();
+      encoding = null;
       messenger.setMockMethodCallHandler(sound, (call) async {
         calls.add(call);
         return switch (call.method) {
           "pickFile" => true,
           "duration" => 60 * 1000000,
-          "encode" => "encoded.m4a",
+          "encode" => encoding == null ? "encoded.m4a" : await encoding!.future,
           _ => null,
         };
       });
@@ -265,7 +269,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byIcon(Icons.music_note));
+      unawaited(key.currentState!.pickFile());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(SoundTrimmer), findsOneWidget);
@@ -281,12 +285,30 @@ void main() {
       final bar = tester.getRect(find.byType(VideoTrimBar));
       await tester.dragFrom(Offset(bar.left + 60, bar.center.dy), const Offset(40, 0));
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byIcon(Icons.check));
+      await tester.tap(find.text("Use this part"));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       final encode = calls.singleWhere((call) => call.method == "encode").arguments as Map;
       expect(encode["startUs"], greaterThan(0));
       expect(encode["endUs"] - encode["startUs"], closeTo(10 * 1000000, 10));
+      expect(sounds, ["encoded.m4a"]);
+      expect(find.byType(SoundTrimmer), findsNothing);
+    });
+
+    testWidgets("can't be cancelled while the sound is being made", (tester) async {
+      final (_, sounds, key) = await open(tester);
+      encoding = Completer();
+      await tester.tap(find.text("Use this part"));
+      await tester.pump();
+
+      // Going back does nothing, instead of leaving or discarding the sound.
+      expect(key.currentState!.cancel(), isTrue);
+      await tester.pump();
+      expect(find.byType(SoundTrimmer), findsOneWidget);
+
+      encoding!.complete("encoded.m4a");
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(sounds, ["encoded.m4a"]);
       expect(find.byType(SoundTrimmer), findsNothing);
     });

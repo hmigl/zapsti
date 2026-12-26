@@ -9,6 +9,7 @@ import 'package:stickers/src/sound/sticker_playback.dart';
 import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/video/trim_limit.dart';
+import 'package:stickers/src/widgets/sound_panel.dart';
 import 'package:stickers/src/widgets/sticker_sound.dart';
 import 'package:stickers/src/widgets/video_trim_bar.dart';
 import 'package:stickers/src/widgets/waveform.dart';
@@ -23,6 +24,7 @@ class SoundTrimmer extends StatefulWidget {
     required this.path,
     required this.duration,
     required this.onFinished,
+    this.onEncoding,
   });
 
   final StickerPlayback playback;
@@ -34,15 +36,18 @@ class SoundTrimmer extends StatefulWidget {
   /// Called with the path of a sound that WhatsApp accepts, or with null if the user cancels.
   final void Function(String? sound) onFinished;
 
+  /// Called when the sound starts to be made from the chosen part, and if that fails.
+  final ValueChanged<bool>? onEncoding;
+
   /// Starts to play the part that is selected at first.
   static void start(StickerPlayback playback, String path, Duration duration) =>
       playback.startTrimming(path, Duration.zero, duration < maxStickerDuration ? duration : maxStickerDuration);
 
   @override
-  State<SoundTrimmer> createState() => _SoundTrimmerState();
+  State<SoundTrimmer> createState() => SoundTrimmerState();
 }
 
-class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderStateMixin {
+class SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderStateMixin {
   /// The trim bar shows this much at most, as it would be impossible to select a few seconds of a long sound otherwise.
   static const _maxVisible = Duration(seconds: 20);
   static const _minDuration = Duration(milliseconds: 200);
@@ -61,7 +66,6 @@ class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSt
   /// Whether the playhead is what is being dragged.
   bool _isSeeking = false;
   bool _isEncoding = false;
-  Timer? _revealTimer;
 
   StickerPlayback get _playback => widget.playback;
 
@@ -72,21 +76,7 @@ class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSt
   Duration get _end => _offset + _visible * _range.end;
 
   @override
-  void initState() {
-    super.initState();
-    // This is larger than what was there before, so it may not fit on small screens.
-    _revealTimer = Timer(const Duration(milliseconds: 300), () {
-      Scrollable.ensureVisible(
-        context,
-        duration: const Duration(milliseconds: 200),
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      );
-    });
-  }
-
-  @override
   void dispose() {
-    _revealTimer?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -140,12 +130,14 @@ class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSt
   Future<void> _done() async {
     _playback.pause();
     setState(() => _isEncoding = true);
+    widget.onEncoding?.call(true);
     try {
       final sound = await SoundService.encode(widget.path, start: _start, end: _end);
       if (mounted) widget.onFinished(sound);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isEncoding = false);
+      widget.onEncoding?.call(false);
       showDialog(
         context: context,
         builder: (context) => ErrorDialog(title: AppLocalizations.of(context)!.couldntLoadSound, message: e.toString()),
@@ -155,36 +147,42 @@ class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: Corner.medium),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return SoundStepLayout(
+      card: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: 4, child: _isEncoding ? const LinearProgressIndicator() : null),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-            child: ListenableBuilder(listenable: _playback, builder: (context, _) => _buildControls()),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: IgnorePointer(
-              ignoring: _isEncoding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ListenableBuilder(listenable: _playback, builder: (context, _) => _buildTrimBar()),
-                  if (_isLong) ...[
-                    const SizedBox(height: 8),
-                    ListenableBuilder(listenable: _playback, builder: (context, _) => _buildOverview(colors)),
-                  ],
+          ListenableBuilder(listenable: _playback, builder: (context, _) => _buildControls()),
+          const SizedBox(height: Space.sm),
+          IgnorePointer(
+            ignoring: _isEncoding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListenableBuilder(listenable: _playback, builder: (context, _) => _buildTrimBar()),
+                if (_isLong) ...[
+                  const SizedBox(height: Space.md),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(child: Text(l10n.wholeSound, style: theme.textTheme.bodySmall)),
+                      Text(_formatTime(widget.duration), style: theme.textTheme.bodySmall),
+                    ],
+                  ),
+                  const SizedBox(height: Space.xs),
+                  ListenableBuilder(listenable: _playback, builder: (context, _) => _buildOverview(theme.colorScheme)),
                 ],
-              ),
+              ],
             ),
           ),
+          if (_isEncoding) const Padding(padding: EdgeInsets.only(top: Space.sm), child: LinearProgressIndicator()),
         ],
+      ),
+      action: FilledButton(
+        onPressed: _isEncoding ? null : _done,
+        child: Text(l10n.useThisPart, textAlign: TextAlign.center),
       ),
     );
   }
@@ -192,46 +190,30 @@ class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSt
   Widget _buildControls() {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final color = theme.colorScheme.onSecondaryContainer;
     const figures = [FontFeature.tabularFigures()];
     return Row(
       children: [
         IconButton(
-          tooltip: l10n.cancel,
-          color: color,
-          onPressed: _isEncoding ? null : () => widget.onFinished(null),
-          icon: const Icon(Icons.close),
-        ),
-        IconButton(
           tooltip: _playback.isPlaying ? l10n.pauseSound : l10n.playSound,
-          color: color,
           onPressed: _isEncoding || !_playback.hasSound
               ? null
               : () => _playback.isPlaying ? _playback.pause() : _playback.play(),
           icon: Icon(_playback.isPlaying ? Icons.pause : Icons.play_arrow),
         ),
         Expanded(
-          child: Column(
+          // In two lines with large text.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.sm,
             children: [
+              Text(formatSeconds(_end - _start), style: theme.textTheme.labelLarge?.copyWith(fontFeatures: figures)),
               Text(
-                formatSeconds(_end - _start),
-                style: theme.textTheme.labelLarge?.copyWith(color: color, fontFeatures: figures),
-              ),
-              Text(
-                "${_formatTime(_start)} – ${_formatTime(_end)}",
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(color: color, fontFeatures: figures),
+                l10n.timeRange(_formatTime(_start), _formatTime(_end)),
+                style: theme.textTheme.bodySmall?.copyWith(fontFeatures: figures),
               ),
             ],
           ),
-        ),
-        // As wide as the pause button, so that the times are in the center.
-        const SizedBox(width: 48),
-        IconButton.filled(
-          tooltip: l10n.done,
-          onPressed: _isEncoding ? null : _done,
-          icon: const Icon(Icons.check),
         ),
       ],
     );
@@ -241,6 +223,7 @@ class _SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSt
     final start = SoundWaveform.levelsIn(_offset);
     return VideoTrimBar(
       height: 56,
+      isLight: true,
       range: _range,
       minRangeDistance: math.min(.5, _minDuration.inMicroseconds / _visible.inMicroseconds),
       waveform: (waveform: _playback.waveform, start: start, end: start + SoundWaveform.levelsIn(_visible)),

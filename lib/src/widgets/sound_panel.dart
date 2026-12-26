@@ -12,17 +12,21 @@ import 'package:stickers/src/sound/sound_service.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
 import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/theme/palette.dart';
+import 'package:stickers/src/widgets/bottom_actions.dart';
 import 'package:stickers/src/widgets/sound_trimmer.dart';
 import 'package:stickers/src/widgets/sticker_sound.dart';
 import 'package:stickers/src/widgets/waveform.dart';
 import 'package:whatsapp_stickers_plus/whatsapp_stickers.dart';
 
-enum _Step {
+enum SoundStep {
   /// Shows the sound, or the ways to add one.
   idle,
 
   /// Lets the user choose a part of a file.
   trimming,
+
+  /// Makes the sound from the chosen part, which can't be stopped.
+  encodingPart,
 
   countdown,
   recording,
@@ -30,6 +34,8 @@ enum _Step {
 }
 
 /// Plays, records, adds and removes the sound of a sticker, next to which it's shown.
+///
+/// While a sound is being added, it needs a bounded height, and has the button to finish at its bottom.
 class SoundPanel extends StatefulWidget {
   const SoundPanel({
     super.key,
@@ -37,6 +43,7 @@ class SoundPanel extends StatefulWidget {
     required this.sound,
     required this.onChanged,
     this.isEnabled = true,
+    this.step,
   });
 
   final StickerPlayback playback;
@@ -49,6 +56,9 @@ class SoundPanel extends StatefulWidget {
 
   final bool isEnabled;
 
+  /// Kept up to date with what the panel is doing.
+  final ValueNotifier<SoundStep>? step;
+
   @override
   State<SoundPanel> createState() => SoundPanelState();
 }
@@ -60,8 +70,10 @@ class SoundPanelState extends State<SoundPanel> {
   /// How long each number of the countdown is shown.
   static const _countdownInterval = Duration(milliseconds: 600);
 
-  var _step = _Step.idle;
+  var _step = SoundStep.idle;
   bool _needsUpdate = false;
+
+  final _trimmerKey = GlobalKey<SoundTrimmerState>();
 
   SoundRecording? _recording;
 
@@ -87,8 +99,8 @@ class SoundPanelState extends State<SoundPanel> {
     // Android only lets apps on screen record.
     _lifecycle = AppLifecycleListener(
       onHide: () {
-        if (_step == _Step.countdown) _cancel();
-        if (_step == _Step.recording) _finish();
+        if (_step == SoundStep.countdown) _cancel();
+        if (_step == SoundStep.recording) _finish();
       },
     );
     WhatsappStickers.supportsSounds().then((isSupported) {
@@ -105,22 +117,27 @@ class SoundPanelState extends State<SoundPanel> {
     super.dispose();
   }
 
-  /// Stops adding a sound, if that is being done and can still be stopped. Returns whether it was.
+  /// Stops adding a sound, if that is being done and can still be stopped. Returns false if the
+  /// screen can be left.
   bool cancel() {
     switch (_step) {
-      case _Step.trimming:
+      case SoundStep.trimming:
         _finishTrimming(null);
-      case _Step.countdown || _Step.recording:
+      case SoundStep.countdown || SoundStep.recording:
         _cancel();
-      case _Step.idle || _Step.encoding:
+      // Nothing is stopped, and the screen stays until it's done.
+      case SoundStep.encodingPart:
+        break;
+      case SoundStep.idle || SoundStep.encoding:
         return false;
     }
     return true;
   }
 
-  void _setStep(_Step step) {
+  void _setStep(SoundStep step) {
     setState(() => _step = step);
-    _playback.isRecording.value = step.index >= _Step.countdown.index;
+    widget.step?.value = step;
+    _playback.isRecording.value = step.index >= SoundStep.countdown.index;
   }
 
   Future<void> _showError(String message) => showDialog(
@@ -128,7 +145,8 @@ class SoundPanelState extends State<SoundPanel> {
     builder: (context) => ErrorDialog(title: AppLocalizations.of(context)!.couldntLoadSound, message: message),
   );
 
-  Future<void> _pickFile() async {
+  /// Lets the user choose a file to take the sound from.
+  Future<void> pickFile() async {
     _playback.stop();
     final String? path;
     try {
@@ -148,11 +166,11 @@ class SoundPanelState extends State<SoundPanel> {
       if (duration == null) return await _showError(AppLocalizations.of(context)!.noSoundInFile);
       final trimmed = _trimmed = (path: path, duration: duration, sound: Completer());
       SoundTrimmer.start(_playback, path, duration);
-      _setStep(_Step.trimming);
+      _setStep(SoundStep.trimming);
       final sound = await trimmed.sound.future;
       if (!mounted) return;
       _trimmed = null;
-      _setStep(_Step.idle);
+      _setStep(SoundStep.idle);
       if (sound == null) {
         await _playback.setSound(widget.sound);
       } else {
@@ -174,7 +192,8 @@ class SoundPanelState extends State<SoundPanel> {
     } catch (_) {}
   }
 
-  Future<void> _record() async {
+  /// Records a new sound, after the countdown.
+  Future<void> record() async {
     final isAllowed = await SoundService.requestMicrophone();
     if (!mounted) return;
     if (!isAllowed) return _showError(AppLocalizations.of(context)!.microphoneDenied);
@@ -182,7 +201,7 @@ class SoundPanelState extends State<SoundPanel> {
     _levels.clear();
     // Shows the first frame during the countdown.
     _isInSync ? _playback.seek(Duration.zero) : _playback.stop();
-    _setStep(_Step.countdown);
+    _setStep(SoundStep.countdown);
     final recording = _recording = SoundRecording.start(
       onLevel: _onLevel,
       onError: (e) {
@@ -207,11 +226,11 @@ class SoundPanelState extends State<SoundPanel> {
     if (!mounted || recording != _recording) return;
     _startedAt = started;
     _limit = Timer(_maxDuration - (StickerPlayback.now - started), _finish);
-    _setStep(_Step.recording);
+    _setStep(SoundStep.recording);
   }
 
   void _onLevel(double level) {
-    if (_step == _Step.recording) setState(() => _levels.add(level));
+    if (_step == SoundStep.recording) setState(() => _levels.add(level));
   }
 
   void _cancel() {
@@ -220,17 +239,17 @@ class SoundPanelState extends State<SoundPanel> {
     _recording = null;
     _playback.countdown.value = null;
     _playback.stop();
-    _setStep(_Step.idle);
+    _setStep(SoundStep.idle);
   }
 
   Future<void> _finish() async {
     final recording = _recording;
-    if (_step != _Step.recording || recording == null) return;
+    if (_step != SoundStep.recording || recording == null) return;
     _limit?.cancel();
     final isInSync = _isInSync;
     final length = StickerPlayback.now - _startedAt;
     final latency = Duration(milliseconds: settings.recordingLatency.value);
-    _setStep(_Step.encoding);
+    _setStep(SoundStep.encoding);
     _playback.stop();
     String? path;
     try {
@@ -241,7 +260,7 @@ class SoundPanelState extends State<SoundPanel> {
       if (!isInSync) {
         if (!mounted) return;
         _recording = null;
-        _setStep(_Step.idle);
+        // Still busy until the trimmer is ready, as the editor would be back meanwhile.
         final trimmed = path;
         path = null;
         return await _trim(trimmed);
@@ -255,9 +274,10 @@ class SoundPanelState extends State<SoundPanel> {
       if (mounted) _showError(e is PlatformException ? e.message ?? e.code : e.toString());
     } finally {
       if (path != null) _delete(path);
-      if (mounted && _recording == recording) {
+      // Also when the trimmer couldn't be shown.
+      if (mounted && (_recording == recording || _step == SoundStep.encoding)) {
         _recording = null;
-        _setStep(_Step.idle);
+        _setStep(SoundStep.idle);
       }
     }
   }
@@ -266,126 +286,121 @@ class SoundPanelState extends State<SoundPanel> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final child = switch (_step) {
-      _Step.idle when widget.sound != null => _PlayBar(
-        playback: _playback,
-        onRemove: widget.isEnabled ? () => widget.onChanged(null) : null,
+    return switch (_step) {
+      SoundStep.idle when widget.sound == null => const SizedBox.shrink(),
+      SoundStep.idle => Padding(
+        padding: const EdgeInsets.only(top: Space.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _PlayBar(playback: _playback, onRemove: widget.isEnabled ? () => widget.onChanged(null) : null),
+            if (_needsUpdate)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.xs),
+                child: Text(l10n.soundNeedsUpdate, style: theme.textTheme.bodySmall),
+              ),
+          ],
+        ),
       ),
-      _Step.idle => _buildSources(l10n),
-      _Step.trimming => SoundTrimmer(
-        key: ValueKey(_trimmed!.path),
+      SoundStep.trimming || SoundStep.encodingPart => SoundTrimmer(
+        key: _trimmerKey,
         playback: _playback,
         path: _trimmed!.path,
         duration: _trimmed!.duration,
         onFinished: _finishTrimming,
+        onEncoding: (isEncoding) => _setStep(isEncoding ? SoundStep.encodingPart : SoundStep.trimming),
       ),
-      _ => _buildRecorder(l10n, theme),
+      SoundStep.countdown => SoundStepLayout(
+        card: null,
+        action: FilledButton.tonal(onPressed: _cancel, child: Text(l10n.cancel)),
+      ),
+      SoundStep.recording || SoundStep.encoding => SoundStepLayout(
+        card: _buildRecorder(l10n, theme),
+        action: FilledButton.icon(
+          onPressed: _step == SoundStep.recording ? _finish : null,
+          icon: const Icon(Icons.stop_rounded),
+          label: Text(l10n.stopRecording, textAlign: TextAlign.center),
+        ),
+      ),
     };
+  }
+
+  Widget _buildRecorder(AppLocalizations l10n, ThemeData theme) {
+    final isRecording = _step == SoundStep.recording;
+    final elapsed = isRecording ? StickerPlayback.now - _startedAt : Duration.zero;
+    final animation = _playback.animationDuration;
+    const figures = [FontFeature.tabularFigures()];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.ease,
-          alignment: Alignment.topCenter,
-          child: child,
-        ),
-        if (_needsUpdate && widget.sound != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              l10n.soundNeedsUpdate,
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildSources(AppLocalizations l10n) {
-    final style = OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12));
-    Widget label(String text) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
-    return Row(
-      children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            style: style,
-            onPressed: widget.isEnabled ? _pickFile : null,
-            icon: const Icon(Icons.music_note),
-            label: label(l10n.addSound),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: OutlinedButton.icon(
-            style: style,
-            onPressed: widget.isEnabled ? _record : null,
-            icon: const Icon(Icons.mic),
-            label: label(l10n.recordSound),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRecorder(AppLocalizations l10n, ThemeData theme) {
-    final colors = theme.colorScheme;
-    final isRecording = _step == _Step.recording;
-    final elapsed = isRecording ? StickerPlayback.now - _startedAt : Duration.zero;
-    final animation = _playback.animationDuration;
-    return Container(
-      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: Corner.medium),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Where the animation is, to stop at its end.
-          SizedBox(
-            height: 4,
-            child: LinearProgressIndicator(
-              value: _step == _Step.encoding
-                  ? null
-                  : isRecording && _isInSync
-                  ? elapsed.inMicroseconds % animation.inMicroseconds / animation.inMicroseconds
-                  : elapsed.inMicroseconds / _maxDuration.inMicroseconds,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
-            child: Row(
+        // In two lines with large text.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.sm,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                IconButton(
-                  tooltip: l10n.cancel,
-                  onPressed: _step == _Step.encoding ? null : _cancel,
-                  icon: const Icon(Icons.close),
-                ),
-                Expanded(
-                  child: SizedBox(
-                    height: 40,
-                    child: CustomPaint(painter: _LevelsPainter(_levels, _levels.length, AppColors.of(context).active)),
-                  ),
-                ),
-                SizedBox(
-                  width: 56,
-                  child: Text(
-                    formatSeconds(elapsed),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-                  ),
-                ),
-                IconButton.filled(
-                  tooltip: l10n.stopRecording,
-                  style: IconButton.styleFrom(backgroundColor: colors.error, foregroundColor: colors.onError),
-                  iconSize: 28,
-                  onPressed: isRecording ? _finish : null,
-                  icon: const Icon(Icons.stop),
-                ),
+                Icon(Icons.circle, size: 10, color: theme.colorScheme.error),
+                const SizedBox(width: Space.sm),
+                Text(formatSeconds(elapsed), style: theme.textTheme.labelLarge?.copyWith(fontFeatures: figures)),
               ],
             ),
+            Text(l10n.upToSeconds(_maxDuration.inSeconds), style: theme.textTheme.bodySmall),
+          ],
+        ),
+        const SizedBox(height: Space.md),
+        SizedBox(
+          height: 48,
+          child: CustomPaint(painter: _LevelsPainter(_levels, _levels.length, AppColors.of(context).active)),
+        ),
+        const SizedBox(height: Space.md),
+        // Where the animation is, to stop at its end.
+        LinearProgressIndicator(
+          borderRadius: Corner.small,
+          value: _step == SoundStep.encoding
+              ? null
+              : isRecording && _isInSync
+              ? elapsed.inMicroseconds % animation.inMicroseconds / animation.inMicroseconds
+              : elapsed.inMicroseconds / _maxDuration.inMicroseconds,
+        ),
+      ],
+    );
+  }
+}
+
+/// The controls of a step of adding a sound, with the button that ends it at the bottom.
+class SoundStepLayout extends StatelessWidget {
+  const SoundStepLayout({super.key, required this.card, required this.action});
+
+  final Widget? card;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, 0),
+            child: card == null
+                ? null
+                : Container(
+                    padding: const EdgeInsets.all(Space.md),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainer,
+                      borderRadius: Corner.medium,
+                    ),
+                    child: card,
+                  ),
           ),
-        ],
-      ),
+        ),
+        BottomActions(children: [action]),
+      ],
     );
   }
 }
@@ -403,7 +418,7 @@ class _PlayBar extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: Corner.medium),
-      height: 48,
+      height: 56,
       child: ListenableBuilder(
         listenable: playback,
         builder: (context, _) => Row(
@@ -414,7 +429,7 @@ class _PlayBar extends StatelessWidget {
               icon: Icon(playback.isPlaying ? Icons.pause : Icons.play_arrow),
               onPressed: playback.hasSound ? () => playback.isPlaying ? playback.pause() : playback.play() : null,
             ),
-            Expanded(child: _SeekBar(playback: playback, color: colors.onSecondaryContainer)),
+            Expanded(child: _SeekBar(playback: playback, color: AppColors.of(context).active)),
             SizedBox(
               width: 44,
               child: Text(

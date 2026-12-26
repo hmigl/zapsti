@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:image_editor/image_editor.dart';
 import 'package:stickers/src/dialogs/edit_text_dialog.dart';
@@ -73,6 +71,9 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
   final _focusNode = FocusNode();
   final _editorKey = GlobalKey();
 
+  /// Hidden meanwhile, as the editing dialog shows it over the sticker.
+  bool _isEditing = false;
+
   @override
   void initState() {
     super.initState();
@@ -83,10 +84,13 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
 
   void enableEditing() {
     _controller.text = widget.text.text;
+    setState(() => _isEditing = true);
     showDialog(
       useRootNavigator: true,
       context: context,
       barrierDismissible: false,
+      // The text screen covers the whole screen and keeps clear of the system bars itself.
+      useSafeArea: false,
       builder: (context) => Scaffold(
         backgroundColor: Colors.transparent,
         body: TextEditingDialog(
@@ -105,6 +109,7 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
       (value) {
         if (!mounted) return;
         setState(() {
+          _isEditing = false;
           widget.text.text = _controller.text;
         });
       },
@@ -115,6 +120,7 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     // Must match the padding used by the native renderer.
     final padding = widget.text.fontSize * (FontsRegistry.sizeMultiplier(widget.text.fontName) ?? 1) * 0.25;
+    if (_isEditing) return const SizedBox.shrink();
     return Transform(
       origin: const Offset(0, 0),
       transform: widget.text.transform,
@@ -194,36 +200,41 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
 class FontPreview extends StatelessWidget {
   final FontsRegistryEntry font;
   final bool active;
+  final VoidCallback onTap;
 
-  const FontPreview(this.font, {super.key, this.active = false});
+  const FontPreview(this.font, {super.key, this.active = false, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final double paddingDiff = MediaQuery.of(context).textScaler.scale(max(15 * (font.sizeMultiplier - 1), 0)) / 2;
-    return Column(
-      children: [
-        Container(
-          padding: EdgeInsets.fromLTRB(12, 8 - paddingDiff, 12, 8 - paddingDiff),
-          decoration: BoxDecoration(
-            borderRadius: Corner.medium,
-            color: active
-                ? AppColors.of(context).active.withAlpha(100)
-                : Colors.transparent,
-          ),
-          child: Baseline(
-              baseline: MediaQuery.of(context).textScaler.scale(15),
-              baselineType: TextBaseline.alphabetic,
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      selected: active,
+      child: Material(
+        color: theme.colorScheme.surfaceContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: Corner.medium,
+          side: active ? BorderSide(color: AppColors.of(context).active, width: 2) : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: Center(
               child: Text(
                 font.display ?? font.family,
-                overflow: TextOverflow.fade,
                 softWrap: false,
                 style: TextStyle(
-                    color: Colors.white,
-                    fontFamily: font.family,
-                    fontSize: MediaQuery.of(context).textScaler.scale(15 * font.sizeMultiplier)),
-              )),
+                  color: theme.colorScheme.onSurface,
+                  fontFamily: font.family,
+                  fontSize: 15 * font.sizeMultiplier,
+                ),
+              ),
+            ),
+          ),
         ),
-      ],
+      ),
     );
   }
 }

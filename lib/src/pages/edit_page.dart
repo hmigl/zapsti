@@ -16,7 +16,6 @@ import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_render.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/confirm_leave_dialog.dart';
-import 'package:stickers/src/dialogs/edit_text_dialog.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/eyedropper_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
@@ -25,11 +24,14 @@ import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
 import 'package:stickers/src/theme/palette.dart';
+import 'package:stickers/src/widgets/bottom_actions.dart';
+import 'package:stickers/src/widgets/color_swatches.dart';
 import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/gif_transcoder.dart';
 import 'package:stickers/src/video/overlay_encode.dart';
 import 'package:stickers/src/widgets/draw_layer.dart';
 import 'package:stickers/src/widgets/emoji_field.dart';
+import 'package:stickers/src/widgets/empty_state.dart';
 import 'package:stickers/src/widgets/fitted_label.dart';
 import 'package:stickers/src/widgets/sound_panel.dart';
 import 'package:stickers/src/widgets/sticker_view.dart';
@@ -78,12 +80,10 @@ class _EditPageState extends State<EditPage> {
   double _brushSize = 15;
   Offset _brushPos = Offset(0, 0);
   Color? _pickedColor;
-  final Curve _curve = Curves.ease;
   final List<UndoEntry> _undo = [];
 
   /// Draw layers removed by the last clear, with their index, so the clear can be undone.
   List<(int, DrawLayer)>? _clearedLayers;
-  final double maxWidth = 200;
 
   /// Whether an animated sticker is being encoded, which takes longer.
   bool _encoding = false;
@@ -94,6 +94,7 @@ class _EditPageState extends State<EditPage> {
 
   /// Keeps the state of the panel, like a recording, when the screen is rotated.
   final _soundPanelKey = GlobalKey<SoundPanelState>();
+  final _soundStep = ValueNotifier(SoundStep.idle);
   late String? _sound = _editsExistingSticker ? widget.pack.stickers[widget.index].sound : widget.sound;
 
   late final _emojis = TextEditingController(
@@ -114,7 +115,7 @@ class _EditPageState extends State<EditPage> {
   @override
   void initState() {
     super.initState();
-    Listenable.merge([_playback.isRecording, _playback.isTrimming]).addListener(_onSoundPanelChanged);
+    _soundStep.addListener(_onSoundStepChanged);
     final data = widget.editorData == null ? null : _loadEditorData(widget.editorData!);
     if (data != null) {
       _source = File(data.background);
@@ -147,7 +148,7 @@ class _EditPageState extends State<EditPage> {
     }
   }
 
-  void _onSoundPanelChanged() {
+  void _onSoundStepChanged() {
     if (mounted) setState(() {});
   }
 
@@ -201,6 +202,7 @@ class _EditPageState extends State<EditPage> {
   @override
   void dispose() {
     _playback.dispose();
+    _soundStep.dispose();
     _emojis.dispose();
     _encodingProgress.dispose();
     _controller?.dispose();
@@ -224,6 +226,10 @@ class _EditPageState extends State<EditPage> {
           return;
         }
         if (_soundPanelKey.currentState?.cancel() ?? false) return;
+        if (_drawing) {
+          setState(() => _drawing = false);
+          return;
+        }
         bool shouldPop = await showDialog<bool>(
               context: context,
               builder: (builderContext) => ConfirmLeaveDialog(),
@@ -234,465 +240,521 @@ class _EditPageState extends State<EditPage> {
       child: Stack(
         children: [
           DefaultActivity(
-        resizeToAvoidBottomInset: false,
-        appBar: AppBar(
-          title: Text(AppLocalizations.of(context)!.editYourSticker),
-          actions: [
-            if (_isInPack)
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: EmojiField(controller: _emojis, isEnabled: !_isBusy),
-              ),
-          ],
-        ),
-        child: SafeArea(
-          child: LayoutBuilder(builder: (context, constraints) {
-            final isHorizontal = constraints.maxWidth > constraints.maxHeight;
-            final double buttonSize = isHorizontal
-                ? (min(constraints.maxHeight - 48, 500 - 12)) / (colors.length / 2)
-                : min(constraints.maxWidth - 48, 500) / (colors.length / 2);
-
-            final colorButtons = AnimatedCrossFade(
-                sizeCurve: _curve,
-                firstCurve: _curve,
-                secondCurve: _curve,
-                firstChild: Container(),
-                secondChild: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: colors.getRange(0, (colors.length / 2).floor()).map((c) {
-                        return ColorButton(
-                          c,
-                          size: buttonSize,
-                          onTap: () => _setColor(c),
-                          active: c == _brushColor,
-                        );
-                      }).toList(),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: colors
-                          .getRange((colors.length / 2).floor() + 1, colors.length)
-                          .map((c) => ColorButton(
-                                c,
-                                size: buttonSize,
-                                onTap: () => _setColor(c),
-                                active: c == _brushColor,
-                              ))
-                          .toList(),
-                    ),
-                    SizedBox(
-                      height: 10,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      child: Row(
-                        children: [
-                          Container(
-                            decoration: BoxDecoration(color: _brushColor, borderRadius: BorderRadius.circular(10)),
-                            height: 7,
-                            width: 7,
-                          ),
-                          Expanded(
-                            child: Slider(
-                                activeColor: _brushColor,
-                                min: 7,
-                                max: 150,
-                                value: _brushSize,
-                                onChanged: (value) {
-                                  setState(() {
-                                    _brushSize = value;
-                                  });
-                                }),
-                          ),
-                          Container(
-                            decoration: BoxDecoration(color: _brushColor, borderRadius: BorderRadius.circular(25)),
-                            height: 25,
-                            width: 25,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                crossFadeState: _drawing ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-                duration: Duration(milliseconds: 200));
-
-            final drawButton = AnimatedCrossFade(
-                firstChild: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton.tonalIcon(
-                      onPressed: _isBusy
-                          ? null
-                          : () {
-                              // Its controls are hidden meanwhile.
-                              _playback.stop();
-                              setState(() {
-                                _drawing = true;
-                              });
-                            },
-                      label: FittedLabel(AppLocalizations.of(context)!.draw),
-                      icon: Icon(Icons.draw),
-                    ),
-                  ],
-                ),
-                secondChild: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          _drawing = false;
-                        });
-                      },
-                      label: FittedLabel(AppLocalizations.of(context)!.done),
-                      icon: Icon(Icons.check),
-                    ),
-                  ],
-                ),
-                crossFadeState: _drawing ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-                duration: Duration(milliseconds: 200));
-
-            var editButtons = Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: _isBusy ? null : _addText,
-                      label: FittedLabel(AppLocalizations.of(context)!.addText),
-                      icon: Icon(Icons.format_size),
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: drawButton,
-                  ),
-                ],
-              ),
-            );
-
-            final imageDisplay = LayoutBuilder(builder: (context, constraints) {
-              final newScaleFactor = constraints.biggest.width / 512;
-              if (scaleFactor != newScaleFactor) {
-                if (scaleFactor == 0) {
-                  scaleFactor = newScaleFactor;
-                  // We have to do this after loading from json
-                  // We cannot do this in initState because scaleFactor cannot be defined there.
-                  denormalizeTexts();
-                  _initialLayers = jsonEncode(_normalizedLayers);
-                } else {
-                  // The canvas was resized, e.g. on rotation; texts are in canvas coordinates.
-                  _scaleTexts(newScaleFactor / scaleFactor);
-                  scaleFactor = newScaleFactor;
-                }
-                for (final layer in _layers) {
-                  if (layer is DrawLayer) {
-                    layer.painter.scaleFactor = scaleFactor;
-                  }
-                }
-              }
-              return Container(
-                decoration: BoxDecoration(borderRadius: Corner.medium),
-                clipBehavior: Clip.antiAlias,
-                child: RepaintBoundary(
-                  key: _rbKey,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        color: Colors.black,
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: CustomPaint(
-                            painter: CheckerPainter(context, sizeCallback: (size) {
-                              if (imageSize != size) {
-                                imageSize = size;
-
-                                if (size.aspectRatio != 1) {
-                                  // That should never happen
-                                  print("Aspect ratio of sticker should be 1");
-                                }
-                                WidgetsBinding.instance.addPostFrameCallback(
-                                  (timeStamp) => setState(() {}),
-                                );
-                              }
-                            }),
-                            child: MatrixGestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onGestureStart: onGestureStart,
-                              onMatrixUpdate: (_, translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix) =>
-                                  onMatrixUpdate(translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix),
-                              child: Stack(children: [
-                                if (_isWebpVideo)
-                                  StickerView(path: _source.path, playback: _playback)
-                                else if (widget.mediaType == StickerMediaType.picture)
-                                  Image.file(_source)
-                                else if (_controller != null && _controller!.value.isInitialized)
-                                  Center(
-                                    child: AspectRatio(
-                                      aspectRatio: _controller!.value.aspectRatio,
-                                      child: VideoPlayer(_controller!),
-                                    ),
-                                  )
-                                else
-                                  const SizedBox.expand(),
-                                // The layers are captured from here on export, without the background.
-                                Positioned.fill(
-                                  child: RepaintBoundary(
-                                    key: _layersKey,
-                                    child: Stack(
-                                      children: _layers.map((e) => Positioned.fill(child: e)).toList(),
-                                    ),
-                                  ),
-                                ),
-                              ]),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            });
-
-            // Outside of the canvas, which is what the color picker sees.
-            final preview = Stack(
-              children: [
-                imageDisplay,
-                Positioned.fill(
-                  child: ClipRRect(borderRadius: Corner.medium, child: StickerCountdown(_playback)),
-                ),
-              ],
-            );
-
-            // Hidden while drawing, so that everything fits on the screen, which would scroll otherwise.
-            final soundPanel = AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: _curve,
-              alignment: Alignment.topCenter,
-              child: !_isInPack || _drawing
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(
-                      padding: EdgeInsets.only(top: isHorizontal ? 0 : 12, bottom: isHorizontal ? 12 : 0),
-                      child: SoundPanel(
-                        key: _soundPanelKey,
-                        playback: _playback,
-                        sound: _sound,
-                        onChanged: _setSound,
-                        isEnabled: !_exporting,
-                      ),
-                    ),
-            );
-
-            final undoButtons = AnimatedCrossFade(
-              sizeCurve: _curve,
-              firstCurve: _curve,
-              secondCurve: _curve,
-              firstChild: Container(),
-              secondChild: Padding(
-                padding: isHorizontal ? EdgeInsets.zero : EdgeInsets.only(top: 12),
-                child: Row(children: [
-                  IconButton.filledTonal(
-                    tooltip: AppLocalizations.of(context)!.undo,
-                    onPressed: !_hasDrawings && _clearedLayers == null ? null : _undoDrawing,
-                    icon: Icon(Icons.undo),
-                  ),
-                  SizedBox(
-                    width: 8,
-                  ),
-                  IconButton.filledTonal(
-                    tooltip: AppLocalizations.of(context)!.redo,
-                    onPressed: _undo.isEmpty
-                        ? null
-                        : () {
-                            setState(() {
-                              switch (_undo.removeLast()) {
-                                case StrokeUndoEntry(:final stroke, :final painter):
-                                  painter.strokes.add(stroke);
-                                  painter.repaint();
-                                case ClearUndoEntry():
-                                  _removeDrawings();
-                              }
-                            });
-                          },
-                    icon: Icon(Icons.redo),
-                  ),
-                  SizedBox(
-                    width: 8,
-                  ),
-                  Expanded(
-                    child: Tooltip(
-                      message: AppLocalizations.of(context)!.clearDrawings,
-                      child: FilledButton.tonalIcon(
-                        onPressed: _hasDrawings ? _clearDrawings : null,
-                        label: FittedLabel(AppLocalizations.of(context)!.clear),
-                        icon: Icon(Icons.delete),
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
-              crossFadeState: _drawing ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-              duration: Duration(milliseconds: 200),
-            );
-
-            var doneButton = Row(
-              children: [
-                if (_editsExistingSticker)
-                  FilledButton.tonal(
-                    onPressed: _isBusy
-                        ? null
-                        : () async {
-                            await addSticker(context, replace: true);
-                          },
-                    child: Text(AppLocalizations.of(context)!.replace),
-                  ),
-                if (_editsExistingSticker)
-                  SizedBox(
-                    width: 16,
-                  ),
-                Expanded(
-                  child: FilledButton.icon(
-                    icon: Icon(Icons.done),
-                    onPressed: _isBusy
-                        ? null
-                        : () async {
-                            await addSticker(context);
-                          },
-                    label: Text(AppLocalizations.of(context)!.addToPack),
-                  ),
-                ),
-              ],
-            );
-            // Leaves its place to the controls that trim the sound, which have their own button to finish.
-            final bottomBar = AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: _curve,
-              alignment: Alignment.topCenter,
-              child: _playback.isTrimming.value
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(padding: EdgeInsets.only(top: isHorizontal ? 0 : 12), child: doneButton),
-            );
-            if (isHorizontal) {
-              final double halfWidth = min(constraints.maxHeight - 16, min(500, constraints.maxWidth / 2 - 16));
-              return Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: 1024),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: halfWidth),
-                          child: preview,
-                        ),
-                        SizedBox(
-                          width: 12,
-                        ),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: halfWidth),
-                          child: AspectRatio(
-                            aspectRatio: 1,
-                            child: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  editButtons,
-                                  colorButtons,
-                                  undoButtons,
-                                  if (_drawing) SizedBox(height: 12),
-                                  soundPanel,
-                                  bottomBar,
-                                ],
-                              ),
-                            ),
-                          ),
-                        )
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }
-            return Padding(
-              padding: const EdgeInsets.all(12.0),
-              child: Center(
-                child: SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: 512),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        editButtons,
-                        colorButtons,
-                        preview,
-                        undoButtons,
-                        soundPanel,
-                        bottomBar,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
-        ),
-      ),
-      if (_encoding) ...[
-        Positioned.fill(
-          child: ModalBarrier(
-            dismissible: false,
-            color: Theme.of(context).colorScheme.surface.withAlpha(200),
+            resizeToAvoidBottomInset: false,
+            appBar: _buildAppBar(context),
+            // The actions at the bottom keep clear of the system bars themselves.
+            child: SafeArea(top: false, bottom: false, child: LayoutBuilder(builder: _buildBody)),
           ),
+          if (_encoding) ..._buildEncodingOverlay(context),
+        ],
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final step = _soundStep.value;
+    if (_drawing) {
+      return AppBar(
+        automaticallyImplyLeading: false,
+        title: _title(context, l10n.draw),
+        actions: [
+          IconButton(
+            tooltip: l10n.undo,
+            onPressed: !_hasDrawings && _clearedLayers == null ? null : _undoDrawing,
+            icon: const Icon(Icons.undo),
+          ),
+          IconButton(tooltip: l10n.redo, onPressed: _undo.isEmpty ? null : _redoDrawing, icon: const Icon(Icons.redo)),
+          IconButton(
+            tooltip: l10n.clearDrawings,
+            onPressed: _hasDrawings ? _clearDrawings : null,
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
+      );
+    }
+    if (step != SoundStep.idle) {
+      final isTrimming = step == SoundStep.trimming || step == SoundStep.encodingPart;
+      return AppBar(
+        leading: IconButton(
+          tooltip: l10n.cancel,
+          onPressed: step == SoundStep.encoding || step == SoundStep.encodingPart
+              ? null
+              : () => _soundPanelKey.currentState?.cancel(),
+          icon: const Icon(Icons.close),
         ),
-        Positioned.fill(
-          child: IgnorePointer(
-            // Outside the Scaffold, so it needs its own Material for text styling
-            child: Material(
-              type: MaterialType.transparency,
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(
-                      AppLocalizations.of(context)!.exporting,
-                      style: Theme.of(context).textTheme.displaySmall,
-                    ),
-                    const SizedBox(
-                      height: 12,
-                    ),
-                    SizedBox(
-                      height: 64,
-                      width: 64,
-                      child: ValueListenableBuilder(
-                        valueListenable: _encodingProgress,
-                        builder: (context, progress, _) => CircularProgressIndicator(
-                          year2023: false,
-                          value: progress,
+        titleSpacing: 0,
+        title: _title(
+          context,
+          isTrimming ? l10n.trimSound : l10n.recordSoundTitle,
+          isTrimming
+              ? l10n.upTo10Seconds
+              : step == SoundStep.countdown
+              ? l10n.getReady
+              // The animation plays along, so that the sound can follow it.
+              : _playback.animationDuration > Duration.zero
+              ? l10n.recordAlong
+              : l10n.choosePartLater,
+        ),
+      );
+    }
+    return AppBar(
+      titleSpacing: 0,
+      leading: const BackButton(),
+      title: _title(
+        context,
+        widget.index == trayIndex
+            ? l10n.trayIcon
+            : widget.returnResult || _editsExistingSticker
+            ? l10n.editSticker
+            : l10n.newSticker,
+        widget.pack.title,
+      ),
+    );
+  }
+
+  Widget _title(BuildContext context, String title, [String? subtitle]) {
+    // The bar doesn't grow with the text.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (subtitle != null)
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, BoxConstraints constraints) {
+    final isHorizontal = constraints.maxWidth > constraints.maxHeight;
+    // Held sideways, the canvas goes down to the edge of the screen, which must be left to the system.
+    final systemBar = isHorizontal ? MediaQuery.viewPaddingOf(context).bottom : 0.0;
+    // The same for every tool, as the texts have to be resized with the canvas.
+    final side = isHorizontal
+        ? min(constraints.maxHeight - systemBar - Space.lg, constraints.maxWidth / 2 - Space.lg)
+        : min(
+            512.0,
+            min(constraints.maxWidth - 2 * Space.lg, max(160.0, constraints.maxHeight - _heightBelowCanvas)),
+          );
+    final canvas = SizedBox.square(dimension: side, child: _buildPreview());
+    final controls = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 512),
+        child: _buildControls(context),
+      ),
+    );
+    if (isHorizontal) {
+      return Row(
+        children: [
+          Padding(padding: EdgeInsets.only(left: Space.lg, bottom: systemBar), child: Center(child: canvas)),
+          Expanded(child: controls),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        Center(child: canvas),
+        Expanded(child: controls),
+      ],
+    );
+  }
+
+  /// What the controls under the canvas need, the brush ones being the tallest.
+  static const double _heightBelowCanvas = 300;
+
+  Widget _buildPreview() {
+    final imageDisplay = LayoutBuilder(builder: (context, constraints) {
+      final newScaleFactor = constraints.biggest.width / 512;
+      if (scaleFactor != newScaleFactor) {
+        if (scaleFactor == 0) {
+          scaleFactor = newScaleFactor;
+          // We have to do this after loading from json
+          // We cannot do this in initState because scaleFactor cannot be defined there.
+          denormalizeTexts();
+          _initialLayers = jsonEncode(_normalizedLayers);
+        } else {
+          // The canvas was resized, e.g. on rotation; texts are in canvas coordinates.
+          _scaleTexts(newScaleFactor / scaleFactor);
+          scaleFactor = newScaleFactor;
+        }
+        for (final layer in _layers) {
+          if (layer is DrawLayer) {
+            layer.painter.scaleFactor = scaleFactor;
+          }
+        }
+      }
+      return Container(
+        decoration: BoxDecoration(borderRadius: Corner.medium),
+        clipBehavior: Clip.antiAlias,
+        child: RepaintBoundary(
+          key: _rbKey,
+          child: Container(
+            color: Colors.black,
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: CustomPaint(
+                painter: CheckerPainter(context, sizeCallback: (size) {
+                  if (imageSize != size) {
+                    imageSize = size;
+
+                    if (size.aspectRatio != 1) {
+                      // That should never happen
+                      print("Aspect ratio of sticker should be 1");
+                    }
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (timeStamp) => setState(() {}),
+                    );
+                  }
+                }),
+                child: MatrixGestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onGestureStart: onGestureStart,
+                  onMatrixUpdate: (_, translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix) =>
+                      onMatrixUpdate(translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix),
+                  child: Stack(children: [
+                    if (_isWebpVideo)
+                      StickerView(path: _source.path, playback: _playback)
+                    else if (widget.mediaType == StickerMediaType.picture)
+                      Image.file(_source)
+                    else if (_controller != null && _controller!.value.isInitialized)
+                      Center(
+                        child: AspectRatio(
+                          aspectRatio: _controller!.value.aspectRatio,
+                          child: VideoPlayer(_controller!),
+                        ),
+                      )
+                    else
+                      const SizedBox.expand(),
+                    // The layers are captured from here on export, without the background.
+                    Positioned.fill(
+                      child: RepaintBoundary(
+                        key: _layersKey,
+                        child: Stack(
+                          children: _layers.map((e) => Positioned.fill(child: e)).toList(),
                         ),
                       ),
                     ),
-                  ],
+                  ]),
                 ),
               ),
             ),
           ),
         ),
+      );
+    });
+
+    // Outside of the canvas, which is what the color picker sees.
+    return Stack(
+      children: [
+        imageDisplay,
+        Positioned.fill(
+          child: ClipRRect(borderRadius: Corner.medium, child: StickerCountdown(_playback)),
+        ),
       ],
-    ],
-  ),
-);
+    );
+  }
+
+  Widget _buildControls(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (_drawing) {
+      return Column(
+        children: [
+          Expanded(child: SingleChildScrollView(child: _buildBrush(context))),
+          BottomActions(
+            children: [
+              FilledButton(
+                onPressed: () => setState(() => _drawing = false),
+                child: Text(l10n.finishDrawing, textAlign: TextAlign.center),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    final soundPanel = !_isInPack
+        ? const SizedBox.shrink()
+        : SoundPanel(
+            key: _soundPanelKey,
+            playback: _playback,
+            sound: _sound,
+            onChanged: _setSound,
+            isEnabled: !_exporting,
+            step: _soundStep,
+          );
+    // Adding a sound takes the place of everything else.
+    if (_soundStep.value != SoundStep.idle) return soundPanel;
+
+    final tools = Padding(
+      padding: const EdgeInsets.only(top: Space.sm),
+      child: Row(
+        spacing: Space.sm,
+        children: [
+          _tool(Icons.title, l10n.textTool, _addText),
+          _tool(Icons.edit_outlined, l10n.draw, () {
+            // Its controls are hidden meanwhile.
+            _playback.stop();
+            setState(() => _drawing = true);
+          }),
+          if (_isInPack) _tool(Icons.volume_up_outlined, l10n.soundTool, _showSoundSheet),
+        ],
+      ),
+    );
+    // With large text there isn't enough room to keep them in place.
+    final scrollsTools = hasLargeText(context);
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [soundPanel, if (_isInPack) _buildEmojis(context), if (scrollsTools) tools],
+            ),
+          ),
+        ),
+        if (!scrollsTools) Padding(padding: const EdgeInsets.symmetric(horizontal: Space.lg), child: tools),
+        BottomActions(
+          children: [
+            if (_editsExistingSticker) ...[
+              FilledButton.tonal(
+                onPressed: _isBusy ? null : () => addSticker(context),
+                child: Text(l10n.saveCopy, textAlign: TextAlign.center),
+              ),
+              FilledButton(
+                onPressed: _isBusy ? null : () => addSticker(context, replace: true),
+                child: Text(l10n.save, textAlign: TextAlign.center),
+              ),
+            ] else
+              FilledButton(
+                onPressed: _isBusy ? null : () => addSticker(context),
+                child: Text(
+                  widget.returnResult || widget.index == trayIndex ? l10n.save : l10n.addToPack,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _tool(IconData icon, String label, VoidCallback onPressed) => Expanded(
+    child: FilledButton.tonal(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, 60),
+        padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.sm),
+      ),
+      onPressed: _isBusy ? null : onPressed,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [Icon(icon), const SizedBox(height: Space.xs), FittedLabel(label)],
+      ),
+    ),
+  );
+
+  Widget _buildEmojis(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    Widget chip(String label, Widget child, {bool isFilled = true}) => Semantics(
+      button: true,
+      label: label,
+      // The emoji inside would be read a second time.
+      excludeSemantics: true,
+      onTap: _isBusy ? null : _editEmojis,
+      child: Material(
+        color: isFilled ? theme.colorScheme.surfaceContainer : Colors.transparent,
+        borderRadius: Corner.medium,
+        child: InkWell(
+          borderRadius: Corner.medium,
+          onTap: _isBusy ? null : _editEmojis,
+          child: SizedBox.square(
+            dimension: 48,
+            child: isFilled ? Center(child: child) : DashedBorder(child: Center(child: child)),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.md),
+      child: Row(
+        spacing: Space.sm,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.searchEmojis, style: theme.textTheme.bodyLarge),
+                Text(l10n.searchEmojisHint, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: _emojis,
+            builder: (context, value, _) {
+              final emojis = value.text.characters.toList();
+              return Row(
+                spacing: Space.sm,
+                children: [
+                  for (final emoji in emojis)
+                    chip("${l10n.searchEmojis}: $emoji", Text(emoji, style: const TextStyle(fontSize: 22), textScaler: TextScaler.noScaling)),
+                  if (emojis.length < 3) chip(l10n.addEmoji, const Icon(Icons.add), isFilled: false),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editEmojis() => showDialog(
+    context: context,
+    builder: (context) {
+      final l10n = AppLocalizations.of(context)!;
+      return AlertDialog(
+        scrollable: true,
+        title: Text(l10n.searchEmojis),
+        content: Center(child: EmojiField(controller: _emojis, autofocus: true)),
+        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.done))],
+      );
+    },
+  );
+
+  Future<void> _showSoundSheet() async {
+    final l10n = AppLocalizations.of(context)!;
+    final record = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) {
+        final theme = Theme.of(context);
+        Widget option(IconData icon, String label, bool value) => FilledButton.tonalIcon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(60),
+            alignment: AlignmentDirectional.centerStart,
+          ),
+          onPressed: () => Navigator.of(context).pop(value),
+          icon: Icon(icon),
+          label: Text(label),
+        );
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(Space.lg, Space.xl, Space.lg, Space.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.sm,
+              children: [
+                Text(_sound == null ? l10n.addSound : l10n.replaceSound, style: theme.textTheme.titleLarge),
+                Text(_sound == null ? l10n.upTo10Seconds : l10n.replaceSoundHint, style: theme.textTheme.bodySmall),
+                option(Icons.mic_none, l10n.recordNow, true),
+                option(Icons.music_note, l10n.chooseSoundFile, false),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    final panel = _soundPanelKey.currentState;
+    if (record == null || panel == null) return;
+    record ? await panel.record() : await panel.pickFile();
+  }
+
+  Widget _buildBrush(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final color = Theme.of(context).colorScheme.onSurface;
+    Widget sample(double size) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: _brushColor,
+        border: Border.all(color: Colors.grey.withValues(alpha: .45)),
+      ),
+    );
+    const perRow = 6;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const SizedBox(width: Space.xs),
+              sample(7),
+              Expanded(
+                child: Slider(
+                  activeColor: color,
+                  min: 7,
+                  max: 150,
+                  value: _brushSize,
+                  semanticFormatterCallback: (value) => "${l10n.brushSize} ${value.round()}",
+                  onChanged: (value) => setState(() => _brushSize = value),
+                ),
+              ),
+              sample(22),
+              const SizedBox(width: Space.md),
+              EyedropperButton(onPressed: _pickBrushColor),
+            ],
+          ),
+          for (var start = 0; start < colors.length; start += perRow)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                for (final c in colors.skip(start).take(perRow))
+                  ColorDot(c, isSelected: c == _brushColor, onTap: () => setState(() => _brushColor = c)),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildEncodingOverlay(BuildContext context) {
+    return [
+      Positioned.fill(
+        child: ModalBarrier(
+          dismissible: false,
+          color: Theme.of(context).colorScheme.surface.withAlpha(200),
+        ),
+      ),
+      Positioned.fill(
+        child: IgnorePointer(
+          // Outside the Scaffold, so it needs its own Material for text styling
+          child: Material(
+            type: MaterialType.transparency,
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(
+                    AppLocalizations.of(context)!.exporting,
+                    style: Theme.of(context).textTheme.displaySmall,
+                  ),
+                  const SizedBox(
+                    height: 12,
+                  ),
+                  SizedBox(
+                    height: 64,
+                    width: 64,
+                    child: ValueListenableBuilder(
+                      valueListenable: _encodingProgress,
+                      builder: (context, progress, _) => CircularProgressIndicator(
+                        year2023: false,
+                        value: progress,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 
   void _addText() {
@@ -953,21 +1015,28 @@ class _EditPageState extends State<EditPage> {
     return;
   }
 
-  void _setColor(Color c) async {
-    if (c == Colors.transparent) {
-      _pickedColor = await showDialog(
-          context: context,
-          builder: (context) => EyedropperDialog(_rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary));
-      if (_pickedColor == null || !mounted) return;
-      c = _pickedColor!;
-    }
-    setState(() {
-      _brushColor = c;
-    });
+  Future<void> _pickBrushColor() async {
+    _pickedColor = await showDialog(
+        context: context,
+        builder: (context) => EyedropperDialog(_rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary));
+    if (_pickedColor == null || !mounted) return;
+    setState(() => _brushColor = _pickedColor!);
   }
 
   bool get _hasDrawings =>
       _layers.whereType<DrawLayer>().any((layer) => layer.painter.strokes.isNotEmpty);
+
+  void _redoDrawing() {
+    setState(() {
+      switch (_undo.removeLast()) {
+        case StrokeUndoEntry(:final stroke, :final painter):
+          painter.strokes.add(stroke);
+          painter.repaint();
+        case ClearUndoEntry():
+          _removeDrawings();
+      }
+    });
+  }
 
   void _clearDrawings() {
     _removeDrawings();

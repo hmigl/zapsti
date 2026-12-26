@@ -209,7 +209,7 @@ void main() {
     }
 
     Future<void> startDrawing(WidgetTester tester) async {
-      await tester.tap(find.byIcon(Icons.draw));
+      await tester.tap(find.byIcon(Icons.edit_outlined));
       await tester.pumpAndSettle();
     }
 
@@ -273,7 +273,7 @@ void main() {
       expect(painter.strokes, strokes);
       expect(difference(both, (await render())!), 0);
 
-      await tester.tap(find.byIcon(Icons.delete));
+      await tester.tap(find.byIcon(Icons.delete_outline));
       await tester.pump();
       expect(layers(tester), isEmpty);
       await tester.tap(find.byIcon(Icons.undo));
