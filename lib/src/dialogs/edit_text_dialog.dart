@@ -190,7 +190,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
               fit: StackFit.expand,
               children: [
                 const ColoredBox(color: Colors.black),
-                if (_sticker != null) RawImage(image: _sticker, fit: BoxFit.cover),
+                if (_sticker != null) RawImage(image: _sticker, fit: BoxFit.contain),
                 const ColoredBox(color: Colors.black54),
                 Center(child: SingleChildScrollView(reverse: true, child: textField)),
               ],
