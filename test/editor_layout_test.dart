@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stickers/src/widgets/color_swatches.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
@@ -137,4 +138,40 @@ void main() {
       }
     });
   }
+
+  testWidgets("the text screen reaches the edges and remembers what was chosen", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.padding = const FakeViewPadding(top: 40, bottom: 30);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    await tester.tap(find.byIcon(Icons.title));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.getRect(find.byType(TextEditingDialog)), const Rect.fromLTWH(0, 0, 360, 800));
+    expect(tester.getRect(find.byType(FilledButton).last).top, greaterThanOrEqualTo(40));
+    expect(tester.getRect(find.byIcon(Icons.indeterminate_check_box_outlined)).bottom, lessThanOrEqualTo(770));
+
+    Future<void> openTool(IconData icon) async {
+      await tester.tap(find.byIcon(icon));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    ScrollPosition fonts() =>
+        tester.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable))).position;
+    fonts().jumpTo(fonts().maxScrollExtent);
+    await tester.pump();
+    final left = fonts().pixels;
+    expect(left, greaterThan(0));
+
+    // As loaded from a saved sticker.
+    tester.widget<TextEditingDialog>(find.byType(TextEditingDialog)).parent.text.textColor =
+        Color(Colors.red.toARGB32());
+    await openTool(Icons.water_drop_outlined);
+    expect(find.byWidgetPredicate((w) => w is ColorDot && w.isSelected), findsOneWidget);
+
+    await openTool(Icons.text_format);
+    expect(fonts().pixels, left);
+  });
 }

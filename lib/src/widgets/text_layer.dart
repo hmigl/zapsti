@@ -89,6 +89,8 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
       useRootNavigator: true,
       context: context,
       barrierDismissible: false,
+      // The text screen covers the whole screen and keeps clear of the system bars itself.
+      useSafeArea: false,
       builder: (context) => Scaffold(
         backgroundColor: Colors.transparent,
         body: TextEditingDialog(

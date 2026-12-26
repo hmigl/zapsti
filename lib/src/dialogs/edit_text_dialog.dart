@@ -275,11 +275,13 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
                     child: SafeArea(right: false, minimum: const EdgeInsets.symmetric(vertical: Space.sm), child: preview),
                   ),
                   Expanded(
-                    child: SingleChildScrollView(child: Column(children: [header, toolbar])),
+                    child: SafeArea(left: false, child: SingleChildScrollView(child: Column(children: [header, toolbar]))),
                   ),
                 ],
               )
-            : Column(
+            : SafeArea(
+                top: false,
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   header,
@@ -290,6 +292,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
                     child: SingleChildScrollView(child: Center(child: toolbar)),
                   ),
                 ],
+                ),
               );
       }),
     );
@@ -299,6 +302,8 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
     return SizedBox(
       height: MediaQuery.textScalerOf(context).scale(20) + 36,
       child: ListView(
+        // So that the list is where it was left when coming back to it.
+        key: const PageStorageKey("fonts"),
         controller: _fontScroll,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xs),
@@ -376,7 +381,8 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
           if (off != null) Padding(padding: const EdgeInsetsDirectional.only(end: Space.sm), child: off),
           EyedropperButton(onPressed: () => _pickColor(onPicked)),
           const SizedBox(width: Space.xs),
-          for (final c in swatches) ColorDot(c, isSelected: c == selected, onTap: () => onPicked(c)),
+          for (final c in swatches) // Saved colors aren't the same objects as the swatches.
+            ColorDot(c, isSelected: c.toARGB32() == selected.toARGB32(), onTap: () => onPicked(c)),
         ],
       ),
     );
