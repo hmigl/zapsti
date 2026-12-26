@@ -260,7 +260,7 @@ class SoundPanelState extends State<SoundPanel> {
       if (!isInSync) {
         if (!mounted) return;
         _recording = null;
-        _setStep(SoundStep.idle);
+        // Still busy until the trimmer is ready, as the editor would be back meanwhile.
         final trimmed = path;
         path = null;
         return await _trim(trimmed);
@@ -274,7 +274,8 @@ class SoundPanelState extends State<SoundPanel> {
       if (mounted) _showError(e is PlatformException ? e.message ?? e.code : e.toString());
     } finally {
       if (path != null) _delete(path);
-      if (mounted && _recording == recording) {
+      // Also when the trimmer couldn't be shown.
+      if (mounted && (_recording == recording || _step == SoundStep.encoding)) {
         _recording = null;
         _setStep(SoundStep.idle);
       }
