@@ -24,6 +24,7 @@ class SoundTrimmer extends StatefulWidget {
     required this.path,
     required this.duration,
     required this.onFinished,
+    this.onEncoding,
   });
 
   final StickerPlayback playback;
@@ -34,6 +35,9 @@ class SoundTrimmer extends StatefulWidget {
 
   /// Called with the path of a sound that WhatsApp accepts, or with null if the user cancels.
   final void Function(String? sound) onFinished;
+
+  /// Called when the sound starts to be made from the chosen part, and if that fails.
+  final ValueChanged<bool>? onEncoding;
 
   /// Starts to play the part that is selected at first.
   static void start(StickerPlayback playback, String path, Duration duration) =>
@@ -126,12 +130,14 @@ class SoundTrimmerState extends State<SoundTrimmer> with SingleTickerProviderSta
   Future<void> _done() async {
     _playback.pause();
     setState(() => _isEncoding = true);
+    widget.onEncoding?.call(true);
     try {
       final sound = await SoundService.encode(widget.path, start: _start, end: _end);
       if (mounted) widget.onFinished(sound);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isEncoding = false);
+      widget.onEncoding?.call(false);
       showDialog(
         context: context,
         builder: (context) => ErrorDialog(title: AppLocalizations.of(context)!.couldntLoadSound, message: e.toString()),

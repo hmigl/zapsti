@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -48,19 +47,32 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
   /// The sticker without the text that is being edited.
   ui.Image? _sticker;
 
-  late final _fontScroll = ScrollController(initialScrollOffset: max(0, _font - 1) * 100.0);
+  /// The chosen font or color in the row that is shown.
+  final _chosen = GlobalKey();
 
   @override
   void initState() {
     super.initState();
     // New texts have no font yet, and one that was removed can't be used anymore.
-    if (_font < 0) {
+    if (_font < 0 && FontsRegistry.fontCount > 0) {
       _font = 0;
       widget.parent.text.fontName = FontsRegistry.at(0).family;
     }
+    _showChosen();
     // Once that text is hidden.
     WidgetsBinding.instance.addPostFrameCallback((_) => _captureSticker());
   }
+
+  /// Scrolls the row of the current tool, if needed, so that what is chosen can be seen.
+  void _showChosen() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final chosen = _chosen.currentContext;
+        if (chosen == null) return;
+        // Only the row, not what is around it.
+        final position = Scrollable.of(chosen).position;
+        for (final policy in [ScrollPositionAlignmentPolicy.keepVisibleAtEnd, ScrollPositionAlignmentPolicy.keepVisibleAtStart]) {
+          position.ensureVisible(chosen.findRenderObject()!, alignmentPolicy: policy);
+        }
+      });
 
   Future<void> _captureSticker() async {
     final boundary = widget.rbKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
@@ -76,7 +88,6 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
 
   @override
   void dispose() {
-    _fontScroll.dispose();
     _sticker?.dispose();
     super.dispose();
   }
@@ -301,20 +312,24 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
   Widget _buildFonts(BuildContext context) {
     return SizedBox(
       height: MediaQuery.textScalerOf(context).scale(20) + 36,
-      child: ListView(
-        // So that the list is where it was left when coming back to it.
+      // All of them are built, so that the chosen one can be scrolled to.
+      child: SingleChildScrollView(
+        // So that the row is where it was left when coming back to it.
         key: const PageStorageKey("fonts"),
-        controller: _fontScroll,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xs),
-        children: [
-          for (var i = 0; i < FontsRegistry.fontCount; i++)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: Space.sm),
-              child: FontPreview(FontsRegistry.at(i), active: _font == i, onTap: () => _setFont(i)),
-            ),
-          TextButton(onPressed: _findFonts, child: Text(AppLocalizations.of(context)!.moreFonts)),
-        ],
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < FontsRegistry.fontCount; i++)
+              Padding(
+                key: _font == i ? _chosen : null,
+                padding: const EdgeInsetsDirectional.only(end: Space.sm),
+                child: FontPreview(FontsRegistry.at(i), active: _font == i, onTap: () => _setFont(i)),
+              ),
+            TextButton(onPressed: _findFonts, child: Text(AppLocalizations.of(context)!.moreFonts)),
+          ],
+        ),
       ),
     );
   }
@@ -338,7 +353,10 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
     final count = FontsRegistry.fontCount;
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => FontsSearchPage()));
     // A font that was added is used right away.
-    if (mounted && FontsRegistry.fontCount > count) _setFont(FontsRegistry.fontCount - 1);
+    if (mounted && FontsRegistry.fontCount > count) {
+      _setFont(FontsRegistry.fontCount - 1);
+      _showChosen();
+    }
   }
 
   Widget _buildSize() {
@@ -381,8 +399,13 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
           if (off != null) Padding(padding: const EdgeInsetsDirectional.only(end: Space.sm), child: off),
           EyedropperButton(onPressed: () => _pickColor(onPicked)),
           const SizedBox(width: Space.xs),
-          for (final c in swatches) // Saved colors aren't the same objects as the swatches.
-            ColorDot(c, isSelected: c.toARGB32() == selected.toARGB32(), onTap: () => onPicked(c)),
+          // The most common ones first.
+          for (final c in [Colors.white, Colors.black, ...swatches.where((c) => c != Colors.white && c != Colors.black)])
+            KeyedSubtree(
+              // Saved colors aren't the same objects as the swatches.
+              key: c.toARGB32() == selected.toARGB32() ? _chosen : null,
+              child: ColorDot(c, isSelected: c.toARGB32() == selected.toARGB32(), onTap: () => onPicked(c)),
+            ),
         ],
       ),
     );
@@ -433,8 +456,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
   Widget _buildBackground() {
     final text = widget.parent.text;
     return _buildColors(
-      // The most common ones first.
-      [Colors.white, Colors.black, ...colors.where((c) => c != Colors.white && c != Colors.black)],
+      colors,
       text.background,
       _setBackgroundColor,
       off: _OffButton(
@@ -447,6 +469,8 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
   void _setTool(int tool) {
     HapticFeedback.lightImpact();
     setState(() => _currentTool = tool);
+    // The row of fonts is left where it was.
+    if (tool != 0) _showChosen();
   }
 
   Future<void> _pickColor(void Function(Color) onPicked) async {

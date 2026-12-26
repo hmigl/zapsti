@@ -274,11 +274,13 @@ class _EditPageState extends State<EditPage> {
       );
     }
     if (step != SoundStep.idle) {
-      final isTrimming = step == SoundStep.trimming;
+      final isTrimming = step == SoundStep.trimming || step == SoundStep.encodingPart;
       return AppBar(
         leading: IconButton(
           tooltip: l10n.cancel,
-          onPressed: step == SoundStep.encoding ? null : () => _soundPanelKey.currentState?.cancel(),
+          onPressed: step == SoundStep.encoding || step == SoundStep.encodingPart
+              ? null
+              : () => _soundPanelKey.currentState?.cancel(),
           icon: const Icon(Icons.close),
         ),
         titleSpacing: 0,
@@ -329,9 +331,11 @@ class _EditPageState extends State<EditPage> {
 
   Widget _buildBody(BuildContext context, BoxConstraints constraints) {
     final isHorizontal = constraints.maxWidth > constraints.maxHeight;
+    // Held sideways, the canvas goes down to the edge of the screen, which must be left to the system.
+    final systemBar = isHorizontal ? MediaQuery.viewPaddingOf(context).bottom : 0.0;
     // The same for every tool, as the texts have to be resized with the canvas.
     final side = isHorizontal
-        ? min(constraints.maxHeight - Space.lg, constraints.maxWidth / 2 - Space.lg)
+        ? min(constraints.maxHeight - systemBar - Space.lg, constraints.maxWidth / 2 - Space.lg)
         : min(
             512.0,
             min(constraints.maxWidth - 2 * Space.lg, max(160.0, constraints.maxHeight - _heightBelowCanvas)),
@@ -346,7 +350,7 @@ class _EditPageState extends State<EditPage> {
     if (isHorizontal) {
       return Row(
         children: [
-          Padding(padding: const EdgeInsets.only(left: Space.lg), child: Center(child: canvas)),
+          Padding(padding: EdgeInsets.only(left: Space.lg, bottom: systemBar), child: Center(child: canvas)),
           Expanded(child: controls),
         ],
       );

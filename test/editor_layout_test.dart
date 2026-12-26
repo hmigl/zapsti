@@ -18,6 +18,7 @@ import 'package:stickers/src/pages/edit_page.dart';
 import 'package:stickers/src/settings/settings.dart';
 import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/theme/palette.dart';
+import 'package:stickers/src/widgets/text_layer.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -158,8 +159,11 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
 
-    ScrollPosition fonts() =>
-        tester.state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable))).position;
+    ScrollPosition fonts() => tester
+        .state<ScrollableState>(
+          find.descendant(of: find.byKey(const PageStorageKey("fonts")), matching: find.byType(Scrollable)),
+        )
+        .position;
     fonts().jumpTo(fonts().maxScrollExtent);
     await tester.pump();
     final left = fonts().pixels;
@@ -173,5 +177,84 @@ void main() {
 
     await openTool(Icons.text_format);
     expect(fonts().pixels, left);
+  });
+
+  Future<void> openText(WidgetTester tester) async {
+    await tester.tap(find.byIcon(Icons.title));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets("held sideways, the canvas stays above the system bar", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 360);
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+
+    final canvas = find.ancestor(of: find.byType(CustomPaint), matching: find.byType(RepaintBoundary)).first;
+    expect(tester.getRect(find.byType(EditPage)).height, 360);
+    expect(tester.getRect(canvas).bottom, lessThanOrEqualTo(360 - 48));
+  });
+
+  testWidgets("the chosen font and color can be seen", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, const Locale("en"));
+    await openText(tester);
+
+    void expectInView(Finder chosen) {
+      expect(chosen, findsOneWidget);
+      expect(tester.getRect(chosen).left, greaterThanOrEqualTo(0));
+      expect(tester.getRect(chosen).right, lessThanOrEqualTo(360));
+    }
+
+    final dot = find.byWidgetPredicate((w) => w is ColorDot && w.isSelected);
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+    expectInView(dot);
+
+    // The last color of the row.
+    final text = tester.widget<TextEditingDialog>(find.byType(TextEditingDialog)).parent.text;
+    text.textColor = Color(Colors.blueGrey.toARGB32());
+    await tester.tap(find.byIcon(Icons.format_size));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+    expectInView(dot);
+
+    // Reopens it with the last font.
+    await tester.enterText(find.byType(EditableText).last, "hi");
+    text.fontName = FontsRegistry.at(FontsRegistry.fontCount - 1).family;
+    // Done looks for the route of the page, which it isn't under here.
+    Navigator.of(tester.element(find.byType(TextEditingDialog))).pop();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(TextEditingDialog), findsNothing);
+    await tester.tap(find.text("hi").last);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expectInView(find.byWidgetPredicate((w) => w is FontPreview && w.active));
+  });
+
+  // Last, as the registry is shared and stays empty.
+  testWidgets("texts can be written after every font was deleted", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      while (FontsRegistry.fontCount > 0) {
+        await FontsRegistry.delete(FontsRegistry.at(0).family);
+      }
+    });
+    await open(tester, const Locale("en"));
+    await openText(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TextEditingDialog), findsOneWidget);
+    expect(find.text("More fonts"), findsOneWidget);
   });
 }

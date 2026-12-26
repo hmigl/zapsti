@@ -25,6 +25,9 @@ enum SoundStep {
   /// Lets the user choose a part of a file.
   trimming,
 
+  /// Makes the sound from the chosen part, which can't be stopped.
+  encodingPart,
+
   countdown,
   recording,
   encoding,
@@ -114,13 +117,17 @@ class SoundPanelState extends State<SoundPanel> {
     super.dispose();
   }
 
-  /// Stops adding a sound, if that is being done and can still be stopped. Returns whether it was.
+  /// Stops adding a sound, if that is being done and can still be stopped. Returns false if the
+  /// screen can be left.
   bool cancel() {
     switch (_step) {
       case SoundStep.trimming:
         _finishTrimming(null);
       case SoundStep.countdown || SoundStep.recording:
         _cancel();
+      // Nothing is stopped, and the screen stays until it's done.
+      case SoundStep.encodingPart:
+        break;
       case SoundStep.idle || SoundStep.encoding:
         return false;
     }
@@ -295,12 +302,13 @@ class SoundPanelState extends State<SoundPanel> {
           ],
         ),
       ),
-      SoundStep.trimming => SoundTrimmer(
+      SoundStep.trimming || SoundStep.encodingPart => SoundTrimmer(
         key: _trimmerKey,
         playback: _playback,
         path: _trimmed!.path,
         duration: _trimmed!.duration,
         onFinished: _finishTrimming,
+        onEncoding: (isEncoding) => _setStep(isEncoding ? SoundStep.encodingPart : SoundStep.trimming),
       ),
       SoundStep.countdown => SoundStepLayout(
         card: null,
