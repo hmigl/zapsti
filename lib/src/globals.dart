@@ -28,6 +28,7 @@ late Settings settings;
 StickerPacksPageState? homeState;
 PackageInfo? info;
 
+/// The colors offered to draw and write with, in the order of the rainbow.
 final List<Color> colors = [
   Colors.pink,
   Colors.red,
@@ -36,16 +37,15 @@ final List<Color> colors = [
   Colors.yellow,
   Colors.lime,
   Colors.lightGreen,
+  Colors.green,
+  Colors.teal,
+  Colors.cyan,
+  Colors.blue,
+  Colors.indigo,
+  Colors.deepPurple,
+  Colors.purple,
+  Colors.brown,
   Colors.blueGrey,
   Colors.white,
-  Colors.purple,
-  Colors.deepPurple,
-  Colors.indigo,
-  Colors.blue,
-  Colors.cyan,
-  Colors.teal,
-  Colors.green,
-  Colors.brown,
   Colors.black,
-  Colors.transparent,
 ];

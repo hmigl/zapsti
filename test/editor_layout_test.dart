@@ -1,0 +1,140 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stickers/generated/intl/app_localizations.dart';
+import 'package:stickers/src/data/sticker.dart';
+import 'package:stickers/src/data/sticker_pack.dart';
+import 'package:stickers/src/dialogs/edit_text_dialog.dart';
+import 'package:stickers/src/fonts_api/fonts_registry.dart';
+import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/pages/crop_page.dart';
+import 'package:stickers/src/pages/edit_page.dart';
+import 'package:stickers/src/settings/settings.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory root;
+
+  setUpAll(() async {
+    // The font of tests is much wider than any other.
+    final font = File("assets/fonts/Geist.ttf").readAsBytesSync();
+    await (FontLoader(Palette.fontFamily)..addFont(Future.value(ByteData.sublistView(font)))).load();
+    final fonts = Directory.systemTemp.createTempSync("editor_layout_test_fonts");
+    addTearDown(() => fonts.deleteSync(recursive: true));
+    dataDir = fonts.path.replaceAll("\\", "/");
+    await FontsRegistry.init();
+  });
+
+  setUp(() async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel("de.loicezt.stickers/sound"),
+      (call) async => call.method == "requestMicrophone" ? true : null,
+    );
+    messenger.setMockStreamHandler(
+      const EventChannel("de.loicezt.stickers/record"),
+      MockStreamHandler.inline(onListen: (_, sink) => sink.success(.5)),
+    );
+    SharedPreferences.setMockInitialValues({});
+    settings = await Settings.load();
+    root = Directory.systemTemp.createTempSync("editor_layout_test");
+    packsDir = dataDir = previewsDir = mediaCacheDir = cacheDir = root.path.replaceAll("\\", "/");
+    packs = [];
+  });
+
+  tearDown(() => root.deleteSync(recursive: true));
+
+  Future<void> open(WidgetTester tester, Locale locale) async {
+    final background = File("$packsDir/background.png");
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final image = await recorder.endRecording().toImage(8, 8);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      background.writeAsBytesSync(Uint8List.sublistView(data!));
+    });
+    final pack = StickerPack("A very long name of a pack that doesn't fit", "a", "a", [
+      Sticker(background.path, ["x", "y", "z"], null),
+    ], "1", false);
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: buildTheme(Brightness.light),
+        locale: locale,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: EditPage(pack, 0, StickerMediaType.picture, mediaPath: background.path),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets("the editor and its tools fit with text at $scale", (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final size in const [Size(320, 640), Size(360, 800), Size(640, 320)]) {
+        for (final locale in AppLocalizations.supportedLocales) {
+          tester.view.physicalSize = size;
+          tester.view.viewInsets = FakeViewPadding.zero;
+          await open(tester, locale);
+          Future<void> check(String state) async {
+            await tester.pump(const Duration(seconds: 1));
+            expect(tester.takeException(), isNull, reason: "$size, $locale, $state");
+          }
+
+          await check("editor");
+          await tester.ensureVisible(find.byIcon(Icons.volume_up_outlined));
+          await tester.pump();
+          await tester.tap(find.byIcon(Icons.volume_up_outlined));
+          await tester.pump();
+          await check("sound sheet");
+          await tester.tap(find.byIcon(Icons.mic_none));
+          await tester.pump();
+          await check("countdown");
+          await tester.tap(find.byIcon(Icons.close));
+          await check("cancelled");
+          await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
+          await tester.pump();
+          await tester.tap(find.byIcon(Icons.edit_outlined));
+          await check("drawing");
+          await tester.tap(find.byType(FilledButton).last);
+          await check("done drawing");
+          await tester.ensureVisible(find.byIcon(Icons.title));
+          await tester.pump();
+          await tester.tap(find.byIcon(Icons.title));
+          await check("text");
+          await check("text dialog");
+          expect(find.byType(TextEditingDialog), findsOneWidget);
+          // New texts use the first font.
+          final dialog = tester.widget<TextEditingDialog>(find.byType(TextEditingDialog));
+          expect(dialog.parent.text.fontName, FontsRegistry.at(0).family);
+          for (final keyboard in [0.0, size.height > size.width ? 280.0 : 160.0]) {
+            tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+            for (final tool in [
+              Icons.text_format,
+              Icons.format_size,
+              Icons.water_drop_outlined,
+              Icons.adjust,
+              Icons.indeterminate_check_box_outlined,
+            ]) {
+              await tester.ensureVisible(find.byIcon(tool));
+              await tester.pump();
+              await tester.tap(find.byIcon(tool));
+              await check("$tool, keyboard of $keyboard");
+            }
+          }
+        }
+      }
+    });
+  }
+}

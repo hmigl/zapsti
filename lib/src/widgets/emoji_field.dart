@@ -5,10 +5,11 @@ import 'package:stickers/src/theme/palette.dart';
 
 /// A small field for the emojis of a sticker, which only accepts valid ones.
 class EmojiField extends StatelessWidget {
-  const EmojiField({super.key, required this.controller, this.isEnabled = true});
+  const EmojiField({super.key, required this.controller, this.isEnabled = true, this.autofocus = false});
 
   final TextEditingController controller;
   final bool isEnabled;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +25,7 @@ class EmojiField extends StatelessWidget {
           height: 40,
           child: TextField(
             controller: controller,
+            autofocus: autofocus,
             enabled: isEnabled,
             inputFormatters: const [_EmojiFormatter()],
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),

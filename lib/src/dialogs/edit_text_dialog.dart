@@ -1,7 +1,6 @@
 import 'dart:math';
-import 'dart:ui';
+import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +11,7 @@ import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/fonts_search_page.dart';
 import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/theme/palette.dart';
+import 'package:stickers/src/widgets/color_swatches.dart';
 import 'package:stickers/src/widgets/fitted_label.dart';
 import 'package:stickers/src/widgets/text_layer.dart';
 
@@ -42,32 +42,58 @@ class TextEditingDialog extends StatefulWidget {
 }
 
 class _TextEditingDialogState extends State<TextEditingDialog> {
-  int page = 0;
+  late int _font = FontsRegistry.indexOf(widget.parent.text.fontName);
+  int _currentTool = 0;
 
-  late final PageController _pageController;
+  /// The sticker without the text that is being edited.
+  ui.Image? _sticker;
+
+  late final _fontScroll = ScrollController(initialScrollOffset: max(0, _font - 1) * 100.0);
 
   @override
   void initState() {
-    page = FontsRegistry.indexOf(widget.parent.text.fontName);
-    _pageController = PageController(viewportFraction: .25, initialPage: page);
     super.initState();
+    // New texts have no font yet, and one that was removed can't be used anymore.
+    if (_font < 0) {
+      _font = 0;
+      widget.parent.text.fontName = FontsRegistry.at(0).family;
+    }
+    // Once that text is hidden.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _captureSticker());
   }
 
-  int _currentTool = 0;
-  var _tools = <Widget>[];
-  Color? _pickedColor;
+  Future<void> _captureSticker() async {
+    final boundary = widget.rbKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return;
+    try {
+      final image = await boundary.toImage(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+      if (!mounted) return image.dispose();
+      setState(() => _sticker = image);
+    } catch (e) {
+      debugPrint("Couldn't capture the sticker: $e");
+    }
+  }
+
+  @override
+  void dispose() {
+    _fontScroll.dispose();
+    _sticker?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return ColoredBox(
+      color: theme.colorScheme.surface,
       child: LayoutBuilder(builder: (context, constraints) {
         final isHorizontal = constraints.maxWidth > constraints.maxHeight;
         final fontSize = widget.parent.text.fontSize * (FontsRegistry.sizeMultiplier(widget.parent.text.fontName) ?? 1);
         // Same padding as the text layer
         final backgroundPadding = fontSize * 0.25;
         final textField = Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(Space.lg),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -107,14 +133,10 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
                 ),
               Padding(
                 padding: const EdgeInsets.only(right: 3.0),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  // Can be longer than the screen, like in the layer.
-                  Flexible(
-                    child: SingleChildScrollView(
-                      primary: false,
-                      physics: const NeverScrollableScrollPhysics(),
-                      clipBehavior: Clip.none,
-                      child: Text(
+                // Its outline. As wide as the field, so that lines break at the same places.
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(
                         widget.controller.text,
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -130,9 +152,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
                           fontFamily: widget.parent.text.fontName,
                         ),
                       ),
-                    ),
-                  ),
-                ]),
+                ),
               ),
               EditableText(
                 autofocus: true,
@@ -161,409 +181,86 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
             ],
           ),
         );
-        final topActionBar = GestureDetector(
-          onTap: () => widget.disableEditing(),
-          behavior: HitTestBehavior.opaque,
-          child: Row(
-            mainAxisSize: MainAxisSize.max,
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 8.0, left: 12),
-                child: IconButton(
-                  tooltip: AppLocalizations.of(context)!.delete,
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    widget.onDelete?.call();
-                  },
-                  icon: Icon(Icons.delete),
-                  color: Colors.white,
-                ),
-              ),
-              Expanded(
-                child: IgnorePointer(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 12, top: 8.0),
-                    child: FittedLabel(
-                      AppLocalizations.of(context)!.done,
-                      alignment: AlignmentDirectional.centerEnd,
-                      style: TextStyle(
-                        fontSize: MediaQuery.of(context).textScaler.scale(18),
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+        // Over the sticker, darkened so that the text being typed stands out.
+        final preview = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          child: ClipRRect(
+            borderRadius: Corner.medium,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Colors.black),
+                if (_sticker != null) RawImage(image: _sticker, fit: BoxFit.cover),
+                const ColoredBox(color: Colors.black54),
+                Center(child: SingleChildScrollView(reverse: true, child: textField)),
+              ],
+            ),
           ),
         );
-        final fontSelector = SizedBox(
-          height: MediaQuery.of(context).textScaler.scale(15) + 24,
-          child: PageView.builder(
-            itemCount: FontsRegistry.fontCount + 1,
-            onPageChanged: (page) {
-              HapticFeedback.lightImpact();
-              setState(() {});
-              this.page = min(page, FontsRegistry.fontCount - 1);
-              widget.parent.text.fontName = FontsRegistry.at(this.page).family;
-            },
-            pageSnapping: false,
-            controller: _pageController,
-            itemBuilder: (context, i) {
-              if (i == FontsRegistry.fontCount) {
-                return TextButton(
-                    style: TextButton.styleFrom(foregroundColor: Colors.white),
-                    onPressed: () async {
-                      final answer = settings.googleFonts.value ||
-                          await showDialog(
-                            context: context,
-                            builder: (_) => GoogleFontsConfirmationDialog(),
-                          );
-                      if (!context.mounted) return;
-                      if (answer != true) return;
-                      Navigator.of(context)
-                          .push(
-                        MaterialPageRoute(
-                          builder: (_) => FontsSearchPage(),
-                        ),
-                      )
-                          .then((_) {
-                        _pageController.animateToPage(
-                          FontsRegistry.fontCount - 1,
-                          duration: Duration(milliseconds: 300),
-                          curve: Curves.ease,
-                        );
-                      });
-                    },
-                    child: Text(AppLocalizations.of(context)!.moreFonts));
-              }
-              return GestureDetector(
-                onTap: () {
-                  _pageController.animateToPage(
-                    i,
-                    duration: Duration(milliseconds: 150),
-                    curve: Curves.easeInOutQuad,
-                  );
-                },
-                child: FontPreview(
-                  FontsRegistry.at(i),
-                  active: page == i,
-                ),
-              );
-            },
-          ),
-        );
-        // The tools share the width and label size of the widest one, so they're evenly spaced.
-        final toolLabels = [
-          AppLocalizations.of(context)!.font,
-          AppLocalizations.of(context)!.fontSize,
-          AppLocalizations.of(context)!.color,
-          AppLocalizations.of(context)!.outline,
-          AppLocalizations.of(context)!.background,
-        ];
-        const toolLabelPadding = 4.0;
-        final toolbarWidth = min((isHorizontal ? constraints.maxWidth / 2 : constraints.maxWidth) - 24, 512.0);
-        final widestLabel = toolLabels.map((label) => _labelWidth(context, label)).reduce(max);
-        final toolWidth = min(max(widestLabel + toolLabelPadding, 64.0), toolbarWidth / toolLabels.length);
-        final toolLabelSize =
-            LabeledIconButton.defaultLabelSize * min(1.0, (toolWidth - toolLabelPadding) / widestLabel);
-        final actions = Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.max,
-          children: [
-            SizedBox(
-              width: toolWidth,
-              child: LabeledIconButton(
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 0),
-                  child: Text(
-                    "A",
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      fontFamily: "Lobster",
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                AppLocalizations.of(context)!.font,
-                labelSize: toolLabelSize,
-                active: _currentTool == 0,
-                onTap: () {
-                  _setTool(0);
-                },
-              ),
-            ),
-            SizedBox(
-              width: toolWidth,
-              child: LabeledIconButton(
-                Padding(
-                  padding: const EdgeInsets.all(3.0),
-                  child: Icon(Icons.format_size, color: Colors.white),
-                ),
-                AppLocalizations.of(context)!.fontSize,
-                labelSize: toolLabelSize,
-                active: _currentTool == 1,
-                onTap: () {
-                  _setTool(1);
-                },
-              ),
-            ),
-            SizedBox(
-              width: toolWidth,
-              child: LabeledIconButton(
-                Padding(
-                  padding: const EdgeInsets.all(3.0),
-                  child: Icon(Icons.palette, color: Colors.white),
-                ),
-                AppLocalizations.of(context)!.color,
-                labelSize: toolLabelSize,
-                active: _currentTool == 2,
-                onTap: () {
-                  _setTool(2);
-                },
-              ),
-            ),
-            SizedBox(
-              width: toolWidth,
-              child: LabeledIconButton(
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 0),
-                  child: Stack(
-                    children: [
-                      Text(
-                        "A",
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          foreground: Paint()
-                            ..style = PaintingStyle.stroke
-                            ..strokeWidth = 3
-                            ..color = Colors.white
-                            ..strokeCap = StrokeCap.round
-                            ..strokeJoin = StrokeJoin.round,
-                        ),
-                      ),
-                      Text(
-                        "A",
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.black,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                AppLocalizations.of(context)!.outline,
-                labelSize: toolLabelSize,
-                active: _currentTool == 3,
-                onTap: () {
-                  _setTool(3);
-                },
-              ),
-            ),
-            SizedBox(
-              width: toolWidth,
-              child: LabeledIconButton(
-                Padding(
-                  padding: const EdgeInsets.all(3.0),
-                  child: Icon(Icons.format_color_fill, color: Colors.white),
-                ),
-                AppLocalizations.of(context)!.background,
-                labelSize: toolLabelSize,
-                active: _currentTool == 4,
-                onTap: () {
-                  _setTool(4);
-                },
-              ),
-            ),
-          ],
-        );
-        final fontSizeSlider = Slider(
-          thumbColor: Colors.white,
-          activeColor: Colors.white,
-          min: 10,
-          max: 120,
-          value: widget.parent.text.fontSize,
-          onChanged: (newSize) {
-            if (newSize == 10 || newSize == 120) {
-              HapticFeedback.lightImpact();
-            }
-            setState(() {
-              widget.parent.text.fontSize = newSize;
-            });
-          },
-        );
-        final outlineWidthSlider = Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 4, 0),
+        final header = SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.sm),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
               child: Row(
+                spacing: Space.xs,
                 children: [
-                  _OffButton(
-                    isActive: widget.parent.text.outlineColor == Colors.transparent,
+                  Expanded(
+                    child: FittedLabel(
+                      l10n.textTitle,
+                      style: theme.textTheme.titleLarge,
+                      alignment: AlignmentDirectional.centerStart,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.deleteText,
                     onPressed: () {
-                      setState(() {
-                        // Intentionally bypassing _setOutlineColor
-                        widget.parent.text.outlineColor = Colors.transparent;
-                      });
+                      Navigator.of(context).pop();
+                      widget.onDelete?.call();
                     },
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
+                    onPressed: () => widget.disableEditing(),
+                    child: Text(l10n.done),
                   ),
                 ],
               ),
             ),
-            Expanded(
-              child: Slider(
-                thumbColor: Colors.white,
-                activeColor: Colors.white,
-                min: 0,
-                max: 50,
-                value: widget.parent.text.outlineWidth,
-                onChanged: (newWidth) {
-                  if (newWidth == 0 || newWidth == 10) {
-                    HapticFeedback.lightImpact();
-                  }
-                  setState(() {
-                    widget.parent.text.outlineWidth = newWidth;
-                  });
+          ),
+        );
+        final tabs = [
+          (Icons.text_format, l10n.font),
+          (Icons.format_size, l10n.fontSize),
+          (Icons.water_drop_outlined, l10n.color),
+          (Icons.adjust, l10n.outline),
+          (Icons.indeterminate_check_box_outlined, l10n.background),
+        ];
+        final toolbar = ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 512),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AnimatedSize(
+                duration: motion(context),
+                alignment: Alignment.topCenter,
+                child: switch (_currentTool) {
+                  0 => _buildFonts(context),
+                  1 => _buildSize(),
+                  2 => _buildColors(colors, widget.parent.text.textColor, _setTextColor),
+                  3 => _buildOutline(context),
+                  _ => _buildBackground(),
                 },
               ),
-            ),
-          ],
-        );
-        final textColorPicker = Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8.0),
-          child: LayoutBuilder(builder: (context, constraints) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: colors
-                      .getRange(0, (colors.length / 2).floor())
-                      .map((c) => ColorButton(
-                            c,
-                            size: constraints.maxWidth / 10 - 4,
-                            onTap: () => _setTextColor(c),
-                            active: c == widget.parent.text.textColor,
-                          ))
-                      .toList(),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: colors
-                      .getRange((colors.length / 2).floor() + 1, colors.length)
-                      .map((c) => ColorButton(
-                            size: constraints.maxWidth / 10 - 4,
-                            c,
-                            onTap: () => _setTextColor(c),
-                            active: c == widget.parent.text.textColor,
-                          ))
-                      .toList(),
-                ),
-              ],
-            );
-          }),
-        );
-        final outlineColorPicker = Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8.0),
-          child: LayoutBuilder(builder: (context, constraints) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: colors
-                      .getRange(0, (colors.length / 2).floor())
-                      .map((c) => ColorButton(
-                            c,
-                            size: constraints.maxWidth / 10 - 4,
-                            onTap: () => _setOutlineColor(c),
-                            active: c == widget.parent.text.outlineColor,
-                          ))
-                      .toList(),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: colors
-                      .getRange((colors.length / 2).floor() + 1, colors.length)
-                      .map((c) => ColorButton(
-                            size: constraints.maxWidth / 10 - 4,
-                            c,
-                            onTap: () => _setOutlineColor(c),
-                            active: c == widget.parent.text.outlineColor,
-                          ))
-                      .toList(),
-                ),
-              ],
-            );
-          }),
-        );
-
-        final backgroundColorPicker = Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8.0),
-              child: LayoutBuilder(builder: (context, constraints) {
-                final half = (colors.length / 2).floor();
-                Widget row(Iterable<Color> cs) => Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: cs
-                          .map((c) => ColorButton(
-                                c,
-                                size: constraints.maxWidth / 10 - 4,
-                                onTap: () => _setBackgroundColor(c),
-                                active: c == widget.parent.text.background,
-                              ))
-                          .toList(),
-                    );
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [row(colors.getRange(0, half)), row(colors.getRange(half + 1, colors.length))],
-                );
-              }),
-            ),
-            // Same height as the outline width row so the toolbar doesn't jump between tools.
-            SizedBox(
-              height: 48,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 4, 0),
-                  child: _OffButton(
-                    isActive: widget.parent.text.background.a == 0,
-                    onPressed: () {
-                      setState(() {
-                        widget.parent.text.background = Colors.transparent;
-                      });
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-
-        final outlineConfigurator = Column(
-          children: [outlineColorPicker, outlineWidthSlider],
-        );
-
-        _tools = [fontSelector, fontSizeSlider, textColorPicker, outlineConfigurator, backgroundColorPicker];
-
-        final toolbar = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Column(
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 512),
-                child: Column(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
+                child: Row(
                   children: [
-                    AnimatedSwitcher(
-                        duration: Duration(milliseconds: 150), child: _tools[_currentTool]),
-                    actions,
+                    for (final (i, (icon, label)) in tabs.indexed)
+                      Expanded(child: _ToolTab(icon, label, isActive: i == _currentTool, onTap: () => _setTool(i))),
                   ],
                 ),
               ),
@@ -572,106 +269,196 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
         );
 
         return isHorizontal
-            ? SizedBox(
-                child: Row(
-                  children: [
-                    Expanded(child: textField),
-                    Expanded(
-                        child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          topActionBar,
-                          toolbar,
-                        ],
-                      ),
-                    ))
-                  ],
-                ),
+            ? Row(
+                children: [
+                  Expanded(
+                    child: SafeArea(right: false, minimum: const EdgeInsets.symmetric(vertical: Space.sm), child: preview),
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(child: Column(children: [header, toolbar])),
+                  ),
+                ],
               )
             : Column(
-                mainAxisAlignment: MainAxisAlignment.start,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  topActionBar,
-                  Expanded(
-                      child: SingleChildScrollView(
-                    reverse: true,
-                    child: textField,
-                  )),
-                  toolbar,
-                  SizedBox(
-                    height: 16,
-                  )
+                  header,
+                  Expanded(child: preview),
+                  // Scrolls instead of overflowing with large text above a keyboard.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: constraints.maxHeight * .6),
+                    child: SingleChildScrollView(child: Center(child: toolbar)),
+                  ),
                 ],
               );
       }),
     );
   }
 
-  double _labelWidth(BuildContext context, String label) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: label,
-        style: DefaultTextStyle.of(context).style.copyWith(fontSize: LabeledIconButton.defaultLabelSize),
+  Widget _buildFonts(BuildContext context) {
+    return SizedBox(
+      height: MediaQuery.textScalerOf(context).scale(20) + 36,
+      child: ListView(
+        controller: _fontScroll,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xs),
+        children: [
+          for (var i = 0; i < FontsRegistry.fontCount; i++)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: Space.sm),
+              child: FontPreview(FontsRegistry.at(i), active: _font == i, onTap: () => _setFont(i)),
+            ),
+          TextButton(onPressed: _findFonts, child: Text(AppLocalizations.of(context)!.moreFonts)),
+        ],
       ),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = painter.width;
-    painter.dispose();
-    return width;
+    );
+  }
+
+  void _setFont(int font) {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _font = font;
+      widget.parent.text.fontName = FontsRegistry.at(font).family;
+    });
+  }
+
+  Future<void> _findFonts() async {
+    final answer = settings.googleFonts.value ||
+        await showDialog(
+              context: context,
+              builder: (_) => GoogleFontsConfirmationDialog(),
+            ) ==
+            true;
+    if (!answer || !mounted) return;
+    final count = FontsRegistry.fontCount;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => FontsSearchPage()));
+    // A font that was added is used right away.
+    if (mounted && FontsRegistry.fontCount > count) _setFont(FontsRegistry.fontCount - 1);
+  }
+
+  Widget _buildSize() {
+    final color = Theme.of(context).colorScheme.onSurface;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.xs),
+      child: Row(
+        children: [
+          const Text("A", style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600), textScaler: TextScaler.noScaling),
+          Expanded(
+            child: Slider(
+              activeColor: color,
+              min: 10,
+              max: 120,
+              value: widget.parent.text.fontSize.clamp(10.0, 120.0),
+              onChanged: (newSize) {
+                if (newSize == 10 || newSize == 120) {
+                  HapticFeedback.lightImpact();
+                }
+                setState(() {
+                  widget.parent.text.fontSize = newSize;
+                });
+              },
+            ),
+          ),
+          const Text("A", style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600), textScaler: TextScaler.noScaling),
+        ],
+      ),
+    );
+  }
+
+  /// A row of colors, which starts with the ways to have none and to take one from the sticker.
+  Widget _buildColors(List<Color> swatches, Color selected, void Function(Color) onPicked, {Widget? off}) {
+    return SingleChildScrollView(
+      key: ValueKey(_currentTool),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
+      child: Row(
+        children: [
+          if (off != null) Padding(padding: const EdgeInsetsDirectional.only(end: Space.sm), child: off),
+          EyedropperButton(onPressed: () => _pickColor(onPicked)),
+          const SizedBox(width: Space.xs),
+          for (final c in swatches) ColorDot(c, isSelected: c == selected, onTap: () => onPicked(c)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOutline(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final text = widget.parent.text;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildColors(
+          colors,
+          text.outlineColor,
+          _setOutlineColor,
+          off: _OffButton(
+            isActive: text.outlineColor == Colors.transparent,
+            // Intentionally bypassing _setOutlineColor
+            onPressed: () => setState(() => text.outlineColor = Colors.transparent),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          child: Row(
+            children: [
+              Text(l10n.strokeWidth, style: Theme.of(context).textTheme.bodySmall),
+              Expanded(
+                child: Slider(
+                  activeColor: Theme.of(context).colorScheme.onSurface,
+                  min: 0,
+                  max: 50,
+                  value: text.outlineWidth.clamp(0.0, 50.0),
+                  onChanged: (newWidth) {
+                    if (newWidth == 0 || newWidth == 10) {
+                      HapticFeedback.lightImpact();
+                    }
+                    setState(() => text.outlineWidth = newWidth);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBackground() {
+    final text = widget.parent.text;
+    return _buildColors(
+      // The most common ones first.
+      [Colors.white, Colors.black, ...colors.where((c) => c != Colors.white && c != Colors.black)],
+      text.background,
+      _setBackgroundColor,
+      off: _OffButton(
+        isActive: text.background.a == 0,
+        onPressed: () => setState(() => text.background = Colors.transparent),
+      ),
+    );
   }
 
   void _setTool(int tool) {
-    setState(() {});
     HapticFeedback.lightImpact();
-    _currentTool = tool;
+    setState(() => _currentTool = tool);
   }
 
-  void _setTextColor(Color color) async {
-    if (color == Colors.transparent) {
-      _pickedColor = await showDialog(
-          context: context,
-          builder: (context) => EyedropperDialog(
-              widget.rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary));
-      if (_pickedColor == null || !mounted) return;
-      color = _pickedColor!;
-    }
-    setState(() {
-      widget.parent.text.textColor = color;
-    });
+  Future<void> _pickColor(void Function(Color) onPicked) async {
+    final color = await showDialog<Color>(
+        context: context,
+        builder: (context) =>
+            EyedropperDialog(widget.rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary));
+    if (color != null && mounted) onPicked(color);
   }
 
-  void _setOutlineColor(Color color) async {
-    if (color == Colors.transparent) {
-      _pickedColor = await showDialog(
-          context: context,
-          builder: (context) => EyedropperDialog(
-              widget.rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary));
-      if (_pickedColor == null || !mounted) return;
-      color = _pickedColor!;
-    }
-    setState(() {
-      widget.parent.text.outlineColor = color;
-    });
-  }
+  void _setTextColor(Color color) => setState(() => widget.parent.text.textColor = color);
 
-  void _setBackgroundColor(Color color) async {
-    if (color == Colors.transparent) {
-      _pickedColor = await showDialog(
-          context: context,
-          builder: (context) => EyedropperDialog(
-              widget.rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary));
-      if (_pickedColor == null || !mounted) return;
-      color = _pickedColor!;
-    }
-    setState(() {
-      widget.parent.text.background = color;
-    });
-  }
+  void _setOutlineColor(Color color) => setState(() => widget.parent.text.outlineColor = color);
+
+  void _setBackgroundColor(Color color) => setState(() => widget.parent.text.background = color);
 }
 
-/// Turns the outline or the background off. Active while there is none.
+/// Turns the outline or the background off. Selected while there is none.
 class _OffButton extends StatelessWidget {
   const _OffButton({required this.isActive, required this.onPressed});
 
@@ -683,110 +470,49 @@ class _OffButton extends StatelessWidget {
     final colors = AppColors.of(context);
     return FilledButton.tonal(
       style: FilledButton.styleFrom(
-        // As low as the slider next to it.
-        minimumSize: const Size(64, 40),
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+        minimumSize: const Size(56, ColorDot.size),
+        padding: const EdgeInsets.symmetric(horizontal: Space.md),
         backgroundColor: isActive ? colors.active : null,
         foregroundColor: isActive ? colors.onActive : null,
       ),
       onPressed: isActive ? () {} : onPressed,
-      child: Text(AppLocalizations.of(context)!.off),
+      child: Text(AppLocalizations.of(context)!.without),
     );
   }
 }
 
-class LabeledIconButton extends StatelessWidget {
-  final Widget icon;
+/// One of the tools of a text, with its name under its icon.
+class _ToolTab extends StatelessWidget {
+  const _ToolTab(this.icon, this.label, {required this.isActive, required this.onTap});
+
+  final IconData icon;
   final String label;
-  final bool active;
-
-  final double labelSize;
-
-  final GestureDoubleTapCallback? onTap;
-
-  static const defaultLabelSize = 14.0;
-
-  const LabeledIconButton(
-    this.icon,
-    this.label, {
-    super.key,
-    this.active = false,
-    this.onTap,
-    this.labelSize = defaultLabelSize,
-  });
+  final bool isActive;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    final theme = Theme.of(context);
+    final color = isActive ? AppColors.of(context).active : theme.colorScheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      selected: isActive,
+      child: InkWell(
+        borderRadius: Corner.medium,
         onTap: onTap,
-        behavior: HitTestBehavior.opaque,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(2, 8, 2, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: Space.sm),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedContainer(
-                  duration: Duration(milliseconds: 200),
-                  // Only the icon grows, so the labels keep the same size
-                  transform: Matrix4.identity() * (active ? 1.3 : 1.0),
-                  transformAlignment: Alignment.center,
-                  curve: Curves.ease,
-                  padding: EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(100),
-                    color: active ? AppColors.of(context).active.withAlpha(100) : null,
-                  ),
-                  child: icon),
-              Padding(
-                padding: const EdgeInsets.only(top: 8.0),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(color: Colors.white, fontSize: labelSize),
-                ),
-              )
+              Icon(icon, color: color),
+              const SizedBox(height: Space.xs),
+              FittedLabel(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(color: color, fontWeight: isActive ? FontWeight.w600 : null),
+              ),
             ],
           ),
-        ));
-  }
-}
-
-class ColorButton extends StatelessWidget {
-  final Color color;
-  final GestureTapCallback? onTap;
-  final bool active;
-
-  final double? size;
-
-  const ColorButton(
-    this.color, {
-    super.key,
-    this.onTap,
-    required this.active,
-    this.size,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(2.0),
-        child: Container(
-          height: size ?? 23,
-          width: size ?? 23,
-          decoration: BoxDecoration(
-            borderRadius: Corner.small,
-            color: color,
-            border: Border.all(
-              color: (active && color != Colors.transparent)
-                  ? AppColors.of(context).active
-                  : Colors.transparent,
-              width: 3,
-            ),
-          ),
-          child: color == Colors.transparent ? Icon(Icons.colorize) : null,
         ),
       ),
     );

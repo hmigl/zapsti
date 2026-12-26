@@ -39,6 +39,7 @@ class VideoTrimBar extends StatefulWidget {
     this.thumbnails,
     this.thumbnailRotation = 0,
     this.waveform,
+    this.isLight = false,
   });
 
   static const double defaultHeight = 44.0;
@@ -83,6 +84,9 @@ class VideoTrimBar extends StatefulWidget {
 
   /// The waveform to draw across the track, from the level `start` to `end`.
   final TrimBarWaveform? waveform;
+
+  /// Fades what is left out instead of darkening it, for a track without thumbnails on a surface.
+  final bool isLight;
 
   @override
   State<VideoTrimBar> createState() => _VideoTrimBarState();
@@ -293,11 +297,13 @@ class _VideoTrimBarState extends State<VideoTrimBar> with SingleTickerProviderSt
                 thumbnailOpacities: _thumbnailOpacities(),
                 thumbnailRotation: widget.thumbnailRotation,
                 waveform: widget.waveform,
-                waveformColor: colorScheme.onSurfaceVariant,
+                waveformColor: widget.isLight ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
                 primaryColor: AppColors.of(context).active,
                 onPrimaryColor: AppColors.of(context).onActive,
-                trackColor: colorScheme.surfaceContainerHighest,
-                scrimColor: Colors.black.withValues(alpha: 0.55),
+                trackColor: widget.isLight ? colorScheme.surface : colorScheme.surfaceContainerHighest,
+                scrimColor: widget.isLight
+                    ? colorScheme.surface.withValues(alpha: 0.7)
+                    : Colors.black.withValues(alpha: 0.55),
                 playheadColor: colorScheme.onSurface,
               ),
             ),

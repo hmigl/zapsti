@@ -265,7 +265,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.byIcon(Icons.music_note));
+      unawaited(key.currentState!.pickFile());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(SoundTrimmer), findsOneWidget);
@@ -281,7 +281,7 @@ void main() {
       final bar = tester.getRect(find.byType(VideoTrimBar));
       await tester.dragFrom(Offset(bar.left + 60, bar.center.dy), const Offset(40, 0));
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byIcon(Icons.check));
+      await tester.tap(find.text("Use this part"));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       final encode = calls.singleWhere((call) => call.method == "encode").arguments as Map;
