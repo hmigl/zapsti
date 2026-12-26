@@ -3,8 +3,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:stickers/src/theme/app_theme.dart';
-import 'package:stickers/src/theme/palette.dart';
 
 /// Lets the user select a range of [DragSelectItem]s by long-pressing one and dragging.
 ///
@@ -14,11 +12,15 @@ class DragSelectRegion extends StatefulWidget {
   final Set<int> Function() selection;
   final ValueChanged<Set<int>> onSelectionChanged;
 
+  /// Called when the finger that started a selection is lifted.
+  final VoidCallback? onEnd;
+
   const DragSelectRegion({
     super.key,
     required this.child,
     required this.selection,
     required this.onSelectionChanged,
+    this.onEnd,
   });
 
   /// Starts a drag selection anchored at [index]. [context] must be below the scrollable holding the items.
@@ -52,12 +54,14 @@ class _DragSelectRegionState extends State<DragSelectRegion> {
   }
 
   void _end() {
+    if (_anchor == null) return;
     _anchor = null;
     _current = null;
     _lastGlobal = null;
     _position = null;
     _scrollTimer?.cancel();
     _scrollTimer = null;
+    widget.onEnd?.call();
   }
 
   void _apply() {
@@ -142,16 +146,6 @@ class _DragSelectRegionState extends State<DragSelectRegion> {
       child: widget.child,
     );
   }
-}
-
-/// The highlight drawn over selected items, shared so every selectable list looks the same.
-BoxDecoration selectionDecoration(BuildContext context) {
-  final Color active = AppColors.of(context).active;
-  return BoxDecoration(
-    color: active.withValues(alpha: 0.2),
-    borderRadius: Corner.medium,
-    border: Border.all(color: active, width: 3),
-  );
 }
 
 /// Marks [child] as the item at [index] for an enclosing [DragSelectRegion].

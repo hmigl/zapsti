@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/load_store.dart';
+import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/data/storage.dart';
 import 'package:stickers/src/settings/settings.dart';
@@ -23,10 +25,15 @@ import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/pages/multi_crop_page.dart';
 import 'package:stickers/src/util.dart';
+import 'package:stickers/src/widgets/bottom_actions.dart';
 import 'package:stickers/src/widgets/drag_select.dart';
+import 'package:stickers/src/widgets/empty_state.dart';
 import 'package:stickers/src/widgets/fitted_label.dart';
+import 'package:stickers/src/widgets/select_all_button.dart';
+import 'package:stickers/src/widgets/selection_mark.dart';
 import 'package:stickers/src/widgets/sticker_sound.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
+import 'package:stickers/src/widgets/undo_snack_bar.dart';
 
 class StickerPackPage extends StatefulWidget {
   final StickerPack pack;
@@ -41,24 +48,32 @@ class StickerPackPage extends StatefulWidget {
 }
 
 class StickerPackPageState extends State<StickerPackPage> {
+  static const int _maxStickers = 30;
+
   bool _importing = false;
   final Set<int> _selectedIndices = <int>{};
-  bool _isReorderMode = false;
   final GlobalKey<NestedScrollViewState> _nestedKey = GlobalKey<NestedScrollViewState>();
+
+  /// Whether the finger that started the selection is still down.
+  bool _isDragSelecting = false;
+
+  bool _isReorderMode = false;
+
+  /// The sticker that the arrows move.
+  Sticker? _picked;
+
+  /// The sticker being dragged to another place, and where it was.
+  Sticker? _dragged;
+  int _draggedFrom = 0;
+  EdgeDraggingAutoScroller? _autoScroller;
+
+  List<Sticker> get _stickers => widget.pack.stickers;
 
   bool get _isSelectionMode => _selectedIndices.isNotEmpty;
 
   void _toggleStickerSelection(int index) {
     setState(() {
-      final wasEmpty = _selectedIndices.isEmpty;
-      if (_selectedIndices.contains(index)) {
-        _selectedIndices.remove(index);
-      } else {
-        _selectedIndices.add(index);
-      }
-      if (wasEmpty && _selectedIndices.isNotEmpty) {
-        revealAppBar(_nestedKey);
-      }
+      if (!_selectedIndices.remove(index)) _selectedIndices.add(index);
     });
   }
 
@@ -67,7 +82,6 @@ class StickerPackPageState extends State<StickerPackPage> {
       _toggleStickerSelection(index);
       return;
     }
-    if (_isReorderMode) return;
     showDialog(
       context: context,
       builder: ((context) => StickerDialog(widget.pack, index)),
@@ -77,7 +91,7 @@ class StickerPackPageState extends State<StickerPackPage> {
   }
 
   void _onStickerLongPress(BuildContext itemContext, int index) {
-    if (_isReorderMode) return;
+    _isDragSelecting = true;
     DragSelectRegion.start(itemContext, index);
   }
 
@@ -87,45 +101,121 @@ class StickerPackPageState extends State<StickerPackPage> {
       _selectedIndices
         ..clear()
         // Some stickers may have been deleted since the list was built.
-        ..addAll(selection.where((i) => i < widget.pack.stickers.length));
+        ..addAll(selection.where((i) => i < _stickers.length));
       if (wasEmpty && _selectedIndices.isNotEmpty) {
         revealAppBar(_nestedKey);
       }
     });
   }
 
-  void _moveSticker(int fromIndex, int toIndex) {
-    if (fromIndex == toIndex) return;
-    if (fromIndex < 0 || fromIndex >= widget.pack.stickers.length) return;
-    if (toIndex < 0 || toIndex >= widget.pack.stickers.length) return;
+  void _startReordering() {
+    setState(() => _isReorderMode = true);
+    revealAppBar(_nestedKey);
+  }
+
+  void _stopReordering() {
+    _drop();
     setState(() {
-      final sticker = widget.pack.stickers.removeAt(fromIndex);
-      widget.pack.stickers.insert(toIndex, sticker);
-      widget.pack.onEdit();
+      _isReorderMode = false;
+      _picked = null;
     });
   }
 
-  Future<void> _deleteSelectedStickers() async {
-    if (_selectedIndices.isEmpty) return;
-    final count = _selectedIndices.length;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => DeleteConfirmDialog.titled(AppLocalizations.of(context)!.deleteSelectedStickers(count)),
-    );
+  void _moveTo(Sticker sticker, int index) {
+    setState(() {
+      _stickers.remove(sticker);
+      _stickers.insert(index, sticker);
+    });
+  }
 
-    if (confirmed == true) {
-      final sorted = _selectedIndices.toList()..sort((a, b) => b.compareTo(a));
-      final removed = [for (final index in sorted) widget.pack.stickers.removeAt(index)];
-      // Older versions used a sticker as tray icon.
-      if (removed.any((sticker) => sticker.source == widget.pack.trayIcon)) {
-        widget.pack.trayIcon = null;
+  /// Moves the picked sticker by [offset] places.
+  void _movePicked(int offset) {
+    final sticker = _picked!;
+    _moveTo(sticker, _stickers.indexOf(sticker) + offset);
+    widget.pack.onEdit();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final tile = _tileKey(sticker).currentContext;
+      if (tile == null || !tile.mounted) return;
+      for (final policy in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(tile, alignmentPolicy: policy);
       }
-      _selectedIndices.clear();
-      if (mounted) setState(() {});
-      // Only deleted once packs.json no longer refers to them.
-      await widget.pack.onEdit();
-      await Future.wait(removed.map(deleteStickerFiles));
-    }
+    });
+  }
+
+  void _drag(BuildContext itemContext, Sticker sticker) {
+    setState(() {
+      _dragged = sticker;
+      _draggedFrom = _stickers.indexOf(sticker);
+      _picked = null;
+      _autoScroller = EdgeDraggingAutoScroller(Scrollable.of(itemContext), velocityScalar: 20);
+    });
+  }
+
+  void _drop() {
+    final sticker = _dragged;
+    if (sticker == null) return;
+    _autoScroller?.stopAutoScroll();
+    _autoScroller = null;
+    setState(() => _dragged = null);
+    if (_stickers.indexOf(sticker) != _draggedFrom) widget.pack.onEdit();
+  }
+
+  Future<void> _deleteSelectedStickers() async {
+    final selected = [for (final index in _selectedIndices) _stickers[index]];
+    // The files would look unused until it is undone.
+    await cleanUpFinished();
+    if (!mounted) return;
+
+    // From first to last, to put them back in the same places.
+    final removed = [
+      for (final (index, sticker) in _stickers.indexed)
+        if (selected.contains(sticker)) (index, sticker),
+    ];
+    if (removed.isEmpty) return;
+    final pack = widget.pack;
+    pack.stickers.removeWhere(selected.contains);
+    // Older versions used a sticker as tray icon.
+    final trayIcon = removed.any((entry) => entry.$2.source == pack.trayIcon) ? pack.trayIcon : null;
+    if (trayIcon != null) pack.trayIcon = null;
+    setState(_selectedIndices.clear);
+    final saved = pack.onEdit();
+
+    var undone = false;
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final snackBar = messenger.showSnackBar(
+      undoSnackBar(
+        context,
+        message: AppLocalizations.of(context)!.stickersDeleted(removed.length),
+        onUndo: () {
+          undone = true;
+          for (final (index, sticker) in removed) {
+            pack.stickers.insert(min(index, pack.stickers.length), sticker);
+          }
+          pack.trayIcon ??= trayIcon;
+          pack.onEdit();
+          // The indices now belong to other stickers.
+          _selectedIndices.clear();
+          if (mounted) setState(() {});
+          homeState?.update();
+        },
+      ),
+    );
+    await snackBar.closed;
+    if (undone) return;
+    // Only deleted once packs.json no longer refers to them. If the app is closed before, it does it when it starts.
+    await saved;
+    await Future.wait(removed.map((entry) => deleteStickerFiles(entry.$2)));
+  }
+
+  Future<void> _editPack() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => EditPackDialog(widget.pack),
+    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _deletePack() async {
@@ -134,6 +224,8 @@ class StickerPackPageState extends State<StickerPackPage> {
       builder: (context) => DeleteConfirmDialog(widget.pack.title),
     );
     if (!mounted || value != true) return;
+    // Its stickers can't be brought back anymore.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     packs.remove(widget.pack);
     widget.deleteCallback();
     Navigator.of(context).pop();
@@ -156,13 +248,13 @@ class StickerPackPageState extends State<StickerPackPage> {
       builder: (context) => ExportStickerDialog(count: _selectedIndices.length),
     );
     if (format == null || !mounted) return;
-    final selectedStickers = _selectedIndices.map((i) => widget.pack.stickers[i]).toList();
+    final selectedStickers = _selectedIndices.map((i) => _stickers[i]).toList();
     await exportStickersWithProgress(context, selectedStickers, format, packTitle: widget.pack.title);
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool allSelected = widget.pack.stickers.isNotEmpty && _selectedIndices.length == widget.pack.stickers.length;
+    final localizations = AppLocalizations.of(context)!;
 
     return PopScope(
       canPop: !_isSelectionMode && !_isReorderMode,
@@ -171,359 +263,253 @@ class StickerPackPageState extends State<StickerPackPage> {
         if (_isSelectionMode) {
           setState(() => _selectedIndices.clear());
         } else if (_isReorderMode) {
-          setState(() => _isReorderMode = false);
+          _stopReordering();
         }
       },
-      child: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: DefaultSliverActivity(
-                resizeToAvoidBottomInset: false,
-                nestedScrollViewKey: _nestedKey,
-                pinned: _isSelectionMode,
-                leading: _isSelectionMode
-                    ? IconButton(
-                        tooltip: AppLocalizations.of(context)!.cancel,
-                        icon: const Icon(Icons.close),
-                        onPressed: () => setState(() => _selectedIndices.clear()),
-                      )
-                    : null,
-                title: _isSelectionMode
-                    ? AppLocalizations.of(context)!.selectedCount(_selectedIndices.length)
-                    : _isReorderMode
-                    ? AppLocalizations.of(context)!.reorderStickers
-                    : widget.pack.title,
-                actions: _isSelectionMode
-                    ? [
-                        IconButton(
-                          tooltip: allSelected
-                              ? AppLocalizations.of(context)!.deselectAll
-                              : AppLocalizations.of(context)!.selectAll,
-                          icon: Icon(allSelected ? Icons.deselect : Icons.select_all),
-                          onPressed: () {
-                            setState(() {
-                              if (allSelected) {
-                                _selectedIndices.clear();
-                              } else {
-                                _selectedIndices.addAll(List.generate(widget.pack.stickers.length, (i) => i));
-                              }
-                            });
-                          },
-                        ),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context)!.exportSelected,
-                          icon: const Icon(Icons.share),
-                          onPressed: _exportSelectedStickers,
-                        ),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context)!.delete,
-                          icon: const Icon(Icons.delete),
-                          onPressed: _deleteSelectedStickers,
-                        ),
-                      ]
-                    : _isReorderMode
-                    ? [
-                        IconButton(
-                          tooltip: AppLocalizations.of(context)!.done,
-                          icon: const Icon(Icons.check),
-                          onPressed: () => setState(() => _isReorderMode = false),
-                        ),
-                      ]
-                    : [
-                        IconButton(
-                          tooltip: AppLocalizations.of(context)!.edit,
-                          onPressed: () {
-                            showDialog(
-                              context: context,
-                              builder: (context) => EditPackDialog(widget.pack),
-                            ).then((_) {
-                              if (mounted) setState(() {});
-                            });
-                          },
-                          icon: const Icon(Icons.edit),
-                        ),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context)!.reorderStickers,
-                          onPressed: widget.pack.stickers.length < 2
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _isReorderMode = true;
-                                    _selectedIndices.clear();
-                                  });
-                                  revealAppBar(_nestedKey);
-                                },
-                          icon: const Icon(Icons.swap_vert),
-                        ),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context)!.delete,
-                          onPressed: _deletePack,
-                          icon: const Icon(Icons.delete),
-                        ),
-                      ],
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: DragSelectRegion(
-                    selection: () => _selectedIndices,
-                    onSelectionChanged: _setSelection,
-                    child: GridView.builder(
-                      itemCount: (_isSelectionMode || _isReorderMode)
-                          ? widget.pack.stickers.length
-                          : widget.pack.stickers.length + 1,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: colCount(MediaQuery.of(context).size.width),
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
-                      itemBuilder: (context, index) {
-                        if (index == widget.pack.stickers.length) {
-                          bool disabled = _importing || widget.pack.stickers.length >= 30;
-                          return Container(
-                            decoration: BoxDecoration(
-                              borderRadius: Corner.medium,
-                              border: Border.all(
-                                color: disabled ? Colors.grey : Theme.of(context).colorScheme.primary,
-                                width: 2,
-                              ),
-                            ),
-                            child: InkWell(
-                              borderRadius: Corner.medium,
-                              onTap: disabled ? null : _createSticker,
-                              child: Icon(
-                                Icons.add,
-                                size: 40,
-                                color: disabled ? Colors.grey : Theme.of(context).colorScheme.primary,
-                              ),
-                            ),
-                          );
-                        }
-
-                        final bool isSelected = _selectedIndices.contains(index);
-                        final sticker = widget.pack.stickers[index];
-                        final highlightBorder = BoxDecoration(
-                          borderRadius: Corner.medium,
-                          border: Border.all(
-                            color: AppColors.of(context).active,
-                            width: 3.5,
-                          ),
-                        );
-
-                        Widget stickerContent = Container(
-                          decoration: BoxDecoration(
-                            borderRadius: Corner.medium,
-                            color: Theme.of(context).colorScheme.surfaceContainer,
-                            boxShadow: [
-                              BoxShadow(
-                                offset: const Offset(1, 1),
-                                blurRadius: 3,
-                                color: Theme.of(context).brightness == Brightness.light
-                                    ? Colors.black26
-                                    : Colors.black12,
-                              ),
-                            ],
-                          ),
-                          foregroundDecoration: isSelected ? selectionDecoration(context) : null,
-                          clipBehavior: Clip.antiAlias,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              StickerThumbnail(
-                                file: File(sticker.source),
-                              ),
-                              if (sticker.sound != null && !_isReorderMode)
-                                Positioned(
-                                  right: 0,
-                                  bottom: 0,
-                                  child: IgnorePointer(
-                                    ignoring: _isSelectionMode,
-                                    child: StickerSoundBadge(sticker.sound!),
-                                  ),
-                                ),
-                              if (_isReorderMode) ...[
-                                Positioned(
-                                  top: 6,
-                                  right: 6,
-                                  child: _reorderBadge(Icons.drag_indicator),
-                                ),
-                                Positioned(
-                                  left: 4,
-                                  right: 4,
-                                  bottom: 4,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      if (index > 0)
-                                        InkWell(
-                                          onTap: () => _moveSticker(index, index - 1),
-                                          child: _reorderBadge(Icons.chevron_left),
-                                        )
-                                      else
-                                        const SizedBox(width: 26),
-                                      if (index < widget.pack.stickers.length - 1)
-                                        InkWell(
-                                          onTap: () => _moveSticker(index, index + 1),
-                                          child: _reorderBadge(Icons.chevron_right),
-                                        )
-                                      else
-                                        const SizedBox(width: 26),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        );
-
-                        if (_isReorderMode) {
-                          return DragTarget<int>(
-                            onWillAcceptWithDetails: (details) => details.data != index,
-                            onAcceptWithDetails: (details) => _moveSticker(details.data, index),
-                            builder: (context, candidateData, rejectedData) {
-                              final bool isHovered = candidateData.isNotEmpty;
-                              return Draggable<int>(
-                                data: index,
-                                feedback: Material(
-                                  color: Colors.transparent,
-                                  child: Container(
-                                    width: 90,
-                                    height: 90,
-                                    decoration: BoxDecoration(
-                                      borderRadius: Corner.medium,
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          offset: Offset(2, 4),
-                                          blurRadius: 10,
-                                          color: Colors.black45,
-                                        ),
-                                      ],
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: StickerThumbnail(
-                                      file: File(sticker.source),
-                                      targetSize: 90,
-                                    ),
-                                  ),
-                                ),
-                                childWhenDragging: Opacity(
-                                  opacity: 0.25,
-                                  child: stickerContent,
-                                ),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 150),
-                                  foregroundDecoration: isHovered ? highlightBorder : null,
-                                  child: stickerContent,
-                                ),
-                              );
-                            },
-                          );
-                        }
-
-                        return DragSelectItem(
-                          index: index,
-                          child: GestureDetector(
-                            onTap: () => _onStickerTap(index),
-                            onLongPress: () => _onStickerLongPress(context, index),
-                            child: stickerContent,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
+      child: DefaultSliverActivity(
+        resizeToAvoidBottomInset: false,
+        nestedScrollViewKey: _nestedKey,
+        pinned: _isSelectionMode || _isReorderMode,
+        leading: _isSelectionMode
+            ? IconButton(
+                tooltip: localizations.cancel,
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => setState(() => _selectedIndices.clear()),
+              )
+            : null,
+        titleSpacing: 0,
+        titleWidget: _isSelectionMode
+            ? Text(localizations.selectedCount(_selectedIndices.length))
+            : _isReorderMode
+            ? _buildTitle(localizations.reorder, localizations.reorderHint)
+            : _buildTitle(widget.pack.title, switch (_stickers.length) {
+                0 => localizations.stickerCount(0),
+                < _maxStickers => localizations.stickersOfLimit(_stickers.length, _maxStickers),
+                final count => localizations.packFull(count, _maxStickers),
+              }),
+        actions: [
+          if (!_isReorderMode)
+            Padding(
+              padding: const EdgeInsets.only(right: Space.xs),
+              child: _isSelectionMode ? _buildSelectAll() : _buildMenu(context),
             ),
-            if (!_isReorderMode)
-              Material(
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  color: Theme.of(context).colorScheme.surface,
-                  child: _isSelectionMode
-                      ? Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                icon: const Icon(Icons.close),
-                                onPressed: () => setState(() => _selectedIndices.clear()),
-                                label: FittedLabel(AppLocalizations.of(context)!.cancel),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 2,
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Theme.of(context).colorScheme.error,
-                                  foregroundColor: Theme.of(context).colorScheme.onError,
-                                ),
-                                icon: const Icon(Icons.delete),
-                                onPressed: _deleteSelectedStickers,
-                                label: FittedLabel(AppLocalizations.of(context)!.delete),
-                              ),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (widget.pack.stickers.isEmpty)
-                              Opacity(
-                                opacity: .7,
-                                child: Text(
-                                  AppLocalizations.of(context)!.youNeedAtLeast1Sticker,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            if (widget.pack.stickers.length >= 30)
-                              Opacity(
-                                opacity: .7,
-                                child: Text(
-                                  AppLocalizations.of(context)!.youCanTHaveMoreThan30Stickers,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            Row(
-                              children: [
-                                Expanded(
-                                  flex: 5,
-                                  child: ElevatedButton.icon(
-                                    icon: const Icon(Icons.share),
-                                    onPressed: _exportPack,
-                                    label: FittedLabel(AppLocalizations.of(context)!.export),
-                                  ),
-                                ),
-                                const SizedBox(
-                                  width: 8,
-                                ),
-                                Expanded(
-                                  flex: 9,
-                                  child: FilledButton(
-                                    onPressed: widget.pack.stickers.isEmpty
-                                        ? null
-                                        : () => sendToWhatsapp(widget.pack),
-                                    child: Text(AppLocalizations.of(context)!.addToWhatsapp, textAlign: TextAlign.center),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-          ],
+        ],
+        bottomBar: BottomActions(children: _buildActions(context)),
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: _stickers.isEmpty
+              ? EmptyState(
+                  title: localizations.emptyPack,
+                  message: widget.pack.animated ? localizations.emptyAnimatedPackHint : localizations.emptyPackHint,
+                )
+              : _isReorderMode
+              ? _buildReorderGrid(context)
+              : _buildGrid(context),
         ),
       ),
     );
   }
 
-  Widget _reorderBadge(IconData icon) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.black54,
+  Widget _buildTitle(String title, String subtitle) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSelectAll() {
+    final bool allSelected = _selectedIndices.length == _stickers.length;
+    return SelectAllButton(
+      allSelected: allSelected,
+      onPressed: () => setState(() {
+        allSelected ? _selectedIndices.clear() : _selectedIndices.addAll(List.generate(_stickers.length, (i) => i));
+      }),
+    );
+  }
+
+  Widget _buildMenu(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    return PopupMenuButton<VoidCallback>(
+      icon: Icon(Icons.more_vert_rounded, color: scheme.onSurfaceVariant),
+      tooltip: localizations.moreActions,
+      position: PopupMenuPosition.under,
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        PopupMenuItem(value: _editPack, child: Text(localizations.editNameAndIcon)),
+        PopupMenuItem(
+          value: _startReordering,
+          enabled: _stickers.length > 1,
+          child: Text(localizations.reorderStickers),
+        ),
+        PopupMenuItem(
+          value: _deletePack,
+          child: Text(localizations.deleteThisPack, style: TextStyle(color: scheme.error)),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _buildActions(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+    if (_isSelectionMode) {
+      return [
+        FilledButton.tonal(
+          onPressed: _exportSelectedStickers,
+          child: FittedLabel(localizations.export),
+        ),
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+          onPressed: _deleteSelectedStickers,
+          child: FittedLabel(localizations.delete),
+        ),
+      ];
+    }
+    if (_isReorderMode) {
+      final int index = _picked == null ? -1 : _stickers.indexOf(_picked!);
+      return [
+        SquareAction(
+          icon: Icons.chevron_left_rounded,
+          tooltip: localizations.moveBack,
+          onPressed: index > 0 ? () => _movePicked(-1) : null,
+        ),
+        SquareAction(
+          icon: Icons.chevron_right_rounded,
+          tooltip: localizations.moveForward,
+          onPressed: index >= 0 && index < _stickers.length - 1 ? () => _movePicked(1) : null,
+        ),
+        FilledButton(onPressed: _stopReordering, child: FittedLabel(localizations.done)),
+      ];
+    }
+    if (_stickers.isEmpty) {
+      return [
+        FilledButton.icon(
+          onPressed: _importing ? null : _createSticker,
+          icon: const Icon(Icons.add_rounded, size: 22),
+          label: FittedLabel(localizations.addSticker),
+        ),
+      ];
+    }
+    return [
+      SquareAction(icon: Icons.share_outlined, tooltip: localizations.exportPack, onPressed: _exportPack),
+      FilledButton(
+        onPressed: () => sendToWhatsapp(widget.pack),
+        child: FittedLabel(localizations.addToWhatsapp),
       ),
-      child: Icon(icon, size: 18, color: Colors.white),
+    ];
+  }
+
+  static const _gridPadding = EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.lg);
+
+  SliverGridDelegate _gridDelegate(BuildContext context) => SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: colCount(MediaQuery.sizeOf(context).width),
+    crossAxisSpacing: Space.sm,
+    mainAxisSpacing: Space.sm,
+  );
+
+  Widget _buildGrid(BuildContext context) {
+    // Not removed while a finger selects, as the stickers would move below it.
+    final bool showAdd = _stickers.length < _maxStickers && (!_isSelectionMode || _isDragSelecting);
+    final int first = showAdd ? 1 : 0;
+    return DragSelectRegion(
+      selection: () => _selectedIndices,
+      onSelectionChanged: _setSelection,
+      onEnd: () => setState(() => _isDragSelecting = false),
+      child: GridView.builder(
+        padding: _gridPadding,
+        gridDelegate: _gridDelegate(context),
+        itemCount: _stickers.length + first,
+        itemBuilder: (context, position) {
+          final index = position - first;
+          if (index < 0) return _AddTile(onTap: _importing || _isSelectionMode ? null : _createSticker);
+          return DragSelectItem(
+            index: index,
+            child: _StickerTile(
+              _stickers[index],
+              number: index + 1,
+              isSelectionMode: _isSelectionMode,
+              isSelected: _selectedIndices.contains(index),
+              onTap: () => _onStickerTap(index),
+              onLongPress: () => _onStickerLongPress(context, index),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  GlobalObjectKey _tileKey(Sticker sticker) => GlobalObjectKey(sticker);
+
+  Widget _buildReorderGrid(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = colCount(MediaQuery.sizeOf(context).width);
+        final tileSize = (constraints.maxWidth - _gridPadding.horizontal - Space.sm * (columns - 1)) / columns;
+        return GridView(
+          padding: _gridPadding,
+          gridDelegate: _gridDelegate(context),
+          // Keeps all of them, as a drag ends without a drop if its tile is removed.
+          scrollCacheExtent: ScrollCacheExtent.pixels(_maxStickers * tileSize),
+          children: [
+            for (final (index, sticker) in _stickers.indexed)
+              Builder(key: _tileKey(sticker), builder: (context) => _buildReorderTile(context, sticker, index, tileSize)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildReorderTile(BuildContext context, Sticker sticker, int index, double size) {
+    return DragTarget<Sticker>(
+      // Moves right away, to show where it would go.
+      onWillAcceptWithDetails: (details) {
+        if (details.data != sticker && details.data == _dragged) _moveTo(details.data, index);
+        return true;
+      },
+      builder: (_, _, _) => LongPressDraggable<Sticker>(
+        data: sticker,
+        maxSimultaneousDrags: _dragged == null || _dragged == sticker ? 1 : 0,
+        delay: const Duration(milliseconds: 250),
+        onDragStarted: () => _drag(context, sticker),
+        onDragUpdate: (details) => _autoScroller?.startAutoScrollIfNecessary(
+          Rect.fromCenter(center: details.globalPosition, width: size, height: size),
+        ),
+        onDragEnd: (_) => _drop(),
+        feedback: Container(
+          width: size * 1.1,
+          height: size * 1.1,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: Corner.medium,
+            color: Theme.of(context).colorScheme.surfaceContainer,
+            boxShadow: const [BoxShadow(offset: Offset(0, 10), blurRadius: 24, color: Colors.black38)],
+          ),
+          child: StickerThumbnail(file: File(sticker.source), targetSize: size),
+        ),
+        childWhenDragging: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: Corner.medium,
+            color: Theme.of(context).colorScheme.surfaceContainer,
+            border: Border.all(color: AppColors.of(context).active, width: 3),
+          ),
+        ),
+        child: _StickerTile(
+          sticker,
+          number: index + 1,
+          isSelected: _picked == sticker,
+          showSound: false,
+          onTap: () => setState(() => _picked = _picked == sticker ? null : sticker),
+        ),
+      ),
     );
   }
 
@@ -573,7 +559,9 @@ class StickerPackPageState extends State<StickerPackPage> {
   }
 
   Future<void> _createSticker() async {
-    if (_importing || widget.pack.stickers.length >= 30) return;
+    if (_importing || _stickers.length >= _maxStickers) return;
+    // Undoing afterwards could exceed the limit.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() => _importing = true);
     // Copies made by the pickers, deleted once the stickers are made.
     final picked = <String>[];
@@ -627,7 +615,7 @@ class StickerPackPageState extends State<StickerPackPage> {
           ),
         );
       } else {
-        final remaining = 30 - widget.pack.stickers.length;
+        final remaining = _maxStickers - _stickers.length;
         // The multi-image picker requires a limit of at least two.
         final List<XFile> images;
         if (remaining == 1) {
@@ -684,5 +672,81 @@ class StickerPackPageState extends State<StickerPackPage> {
       await Future.wait(picked.map(deleteTemporaryFile));
       if (mounted) setState(() => _importing = false);
     }
+  }
+}
+
+class _AddTile extends StatelessWidget {
+  const _AddTile({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurface;
+    return Semantics(
+      label: AppLocalizations.of(context)!.addSticker,
+      button: true,
+      enabled: onTap != null,
+      child: InkWell(
+        borderRadius: Corner.medium,
+        onTap: onTap,
+        child: DashedBorder(
+          child: Icon(Icons.add_rounded, size: 32, color: onTap == null ? color.withValues(alpha: 0.38) : color),
+        ),
+      ),
+    );
+  }
+}
+
+class _StickerTile extends StatelessWidget {
+  const _StickerTile(
+    this.sticker, {
+    required this.number,
+    required this.isSelected,
+    this.isSelectionMode = false,
+    this.showSound = true,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  final Sticker sticker;
+
+  /// Its place in the pack, from 1.
+  final int number;
+  final bool isSelected;
+  final bool isSelectionMode;
+  final bool showSound;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      button: true,
+      selected: isSelectionMode || isSelected ? isSelected : null,
+      label: AppLocalizations.of(context)!.stickerNumber(number),
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: ClipRRect(
+          borderRadius: Corner.medium,
+          child: ColoredBox(
+            color: Theme.of(context).colorScheme.surfaceContainer,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                StickerThumbnail(file: File(sticker.source)),
+                if (isSelected) const SelectionRing(),
+                if (isSelectionMode)
+                  Positioned(top: Space.sm, right: Space.sm, child: SelectionMark(isSelected: isSelected))
+                else if (showSound && sticker.sound != null)
+                  Positioned(right: 0, bottom: 0, child: StickerSoundBadge(sticker.sound!)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
