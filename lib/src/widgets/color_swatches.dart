@@ -13,12 +13,39 @@ class ColorDot extends StatelessWidget {
 
   static const size = 44.0;
 
+  /// What screen readers say. Colors that aren't swatches are read as their code.
+  String _name(AppLocalizations l10n) {
+    for (final (swatch, name) in [
+    (Colors.pink, l10n.colorPink),
+    (Colors.red, l10n.colorRed),
+    (Colors.deepOrange, l10n.colorDeepOrange),
+    (Colors.amber, l10n.colorAmber),
+    (Colors.yellow, l10n.colorYellow),
+    (Colors.lime, l10n.colorLime),
+    (Colors.lightGreen, l10n.colorLightGreen),
+    (Colors.green, l10n.colorGreen),
+    (Colors.teal, l10n.colorTeal),
+    (Colors.cyan, l10n.colorCyan),
+    (Colors.blue, l10n.colorBlue),
+    (Colors.indigo, l10n.colorIndigo),
+    (Colors.deepPurple, l10n.colorDeepPurple),
+    (Colors.purple, l10n.colorPurple),
+    (Colors.brown, l10n.colorBrown),
+    (Colors.blueGrey, l10n.colorBlueGrey),
+    (Colors.white, l10n.colorWhite),
+    (Colors.black, l10n.colorBlack),
+    ]) {
+      if (swatch.toARGB32() == color.toARGB32()) return name;
+    }
+    return "#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}";
+  }
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: "#${color.toARGB32().toRadixString(16).substring(2).toUpperCase()}",
+      label: _name(AppLocalizations.of(context)!),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

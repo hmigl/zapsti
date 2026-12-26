@@ -24,12 +24,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
 
+  late Directory fonts;
+  tearDownAll(() => fonts.deleteSync(recursive: true));
+
   setUpAll(() async {
     // The font of tests is much wider than any other.
     final font = File("assets/fonts/Geist.ttf").readAsBytesSync();
     await (FontLoader(Palette.fontFamily)..addFont(Future.value(ByteData.sublistView(font)))).load();
-    final fonts = Directory.systemTemp.createTempSync("editor_layout_test_fonts");
-    addTearDown(() => fonts.deleteSync(recursive: true));
+    fonts = Directory.systemTemp.createTempSync("editor_layout_test_fonts");
     dataDir = fonts.path.replaceAll("\\", "/");
     await FontsRegistry.init();
   });
@@ -238,6 +240,41 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expectInView(find.byWidgetPredicate((w) => w is FontPreview && w.active));
+  });
+
+  testWidgets("text being typed keeps its size on the sticker", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    final canvas = find.ancestor(of: find.byType(CustomPaint), matching: find.byType(RepaintBoundary)).first;
+    final canvasSide = tester.getSize(canvas).width;
+    await openText(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pump(const Duration(seconds: 1));
+
+    final square = find.ancestor(of: find.byType(EditableText), matching: find.byType(FittedBox));
+    expect(tester.getSize(find.byType(EditableText)).width, canvasSide);
+    final box = tester.renderObject<RenderBox>(find.byType(EditableText));
+    final shown = box.localToGlobal(Offset(canvasSide, 0)).dx - box.localToGlobal(Offset.zero).dx;
+    // Scaled down as much as the sticker is.
+    expect(shown, closeTo(tester.getSize(square).shortestSide, 1));
+    expect(shown, lessThan(canvasSide));
+  });
+
+  testWidgets("screen readers get the names of colors and what emojis are for", (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    expect(find.bySemanticsLabel("Search emojis: x"), findsOneWidget);
+
+    await openText(tester);
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.bySemanticsLabel("White"), findsOneWidget);
+    semantics.dispose();
   });
 
   // Last, as the registry is shared and stays empty.

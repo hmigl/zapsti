@@ -563,6 +563,9 @@ class _EditPageState extends State<EditPage> {
     Widget chip(String label, Widget child, {bool isFilled = true}) => Semantics(
       button: true,
       label: label,
+      // The emoji inside would be read a second time.
+      excludeSemantics: true,
+      onTap: _isBusy ? null : _editEmojis,
       child: Material(
         color: isFilled ? theme.colorScheme.surfaceContainer : Colors.transparent,
         borderRadius: Corner.medium,
@@ -598,7 +601,7 @@ class _EditPageState extends State<EditPage> {
                 spacing: Space.sm,
                 children: [
                   for (final emoji in emojis)
-                    chip(emoji, Text(emoji, style: const TextStyle(fontSize: 22), textScaler: TextScaler.noScaling)),
+                    chip("${l10n.searchEmojis}: $emoji", Text(emoji, style: const TextStyle(fontSize: 22), textScaler: TextScaler.noScaling)),
                   if (emojis.length < 3) chip(l10n.addEmoji, const Icon(Icons.add), isFilled: false),
                 ],
               );

@@ -47,6 +47,10 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
   /// The sticker without the text that is being edited.
   ui.Image? _sticker;
 
+  /// The size of the canvas of the editor, which the texts are measured against.
+  double? _canvasSide;
+  Size? _screen;
+
   /// The chosen font or color in the row that is shown.
   final _chosen = GlobalKey();
 
@@ -59,6 +63,15 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
       widget.parent.text.fontName = FontsRegistry.at(0).family;
     }
     _showChosen();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // At first, and when the canvas is resized, e.g. on rotation.
+    final screen = MediaQuery.sizeOf(context);
+    if (screen == _screen) return;
+    _screen = screen;
     // Once that text is hidden.
     WidgetsBinding.instance.addPostFrameCallback((_) => _captureSticker());
   }
@@ -76,10 +89,12 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
 
   Future<void> _captureSticker() async {
     final boundary = widget.rbKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-    if (boundary == null) return;
+    if (!mounted || boundary == null) return;
+    setState(() => _canvasSide = boundary.size.width);
     try {
       final image = await boundary.toImage(pixelRatio: MediaQuery.devicePixelRatioOf(context));
       if (!mounted) return image.dispose();
+      _sticker?.dispose();
       setState(() => _sticker = image);
     } catch (e) {
       debugPrint("Couldn't capture the sticker: $e");
@@ -104,7 +119,8 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
         // Same padding as the text layer
         final backgroundPadding = fontSize * 0.25;
         final textField = Padding(
-          padding: const EdgeInsets.all(Space.lg),
+          // None at the sides, so that lines break where they do on the sticker.
+          padding: const EdgeInsets.symmetric(vertical: Space.lg),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -197,14 +213,22 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
           padding: const EdgeInsets.symmetric(horizontal: Space.lg),
           child: ClipRRect(
             borderRadius: Corner.medium,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const ColoredBox(color: Colors.black),
-                if (_sticker != null) RawImage(image: _sticker, fit: BoxFit.contain),
-                const ColoredBox(color: Colors.black54),
-                Center(child: SingleChildScrollView(reverse: true, child: textField)),
-              ],
+            child: ColoredBox(
+              color: Colors.black,
+              // Laid out like on the canvas and scaled as a whole, so that the text keeps its size on the sticker.
+              child: FittedBox(
+                child: SizedBox.square(
+                  dimension: _canvasSide ?? constraints.maxWidth,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (_sticker != null) RawImage(image: _sticker, fit: BoxFit.contain),
+                      const ColoredBox(color: Colors.black54),
+                      Center(child: SingleChildScrollView(reverse: true, child: textField)),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         );
