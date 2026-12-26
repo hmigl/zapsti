@@ -9,9 +9,14 @@ import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/default_page.dart';
-import 'package:stickers/src/widgets/drag_select.dart';
-import 'package:stickers/src/widgets/sticker_pack_preview_card.dart';
+import 'package:stickers/src/theme/app_theme.dart';
+import 'package:stickers/src/theme/palette.dart';
 import 'package:stickers/src/util.dart';
+import 'package:stickers/src/widgets/bottom_actions.dart';
+import 'package:stickers/src/widgets/drag_select.dart';
+import 'package:stickers/src/widgets/empty_state.dart';
+import 'package:stickers/src/widgets/fitted_label.dart';
+import 'package:stickers/src/widgets/sticker_pack_preview_card.dart';
 
 class StickerPacksPage extends StatefulWidget {
   const StickerPacksPage({super.key});
@@ -98,9 +103,53 @@ class StickerPacksPageState extends State<StickerPacksPage> {
     }
   }
 
+  Future<void> _importPacks() async {
+    // Filtering by extension would hide .wastickers and .stickify files, as Android only knows how to filter by MIME
+    // type and they have none.
+    final files = await FilePicker.pickFiles(
+      dialogTitle: AppLocalizations.of(context)!.selectPack,
+    );
+    if (!mounted) return;
+    await importPacksWithProgress(
+      Navigator.of(context, rootNavigator: true),
+      [for (final file in files) ?file.path],
+    );
+  }
+
+  Future<void> _createPack() async {
+    await showDialog(context: context, builder: (_) => CreatePackDialog(packs));
+    savePacks(packs);
+    update();
+  }
+
+  Widget _buildSelectAll(BuildContext context) {
+    final bool allSelected = _selectedPacks.length == packs.length;
+    final String label = allSelected
+        ? AppLocalizations.of(context)!.deselectAll
+        : AppLocalizations.of(context)!.selectAll;
+    final Color active = AppColors.of(context).active;
+    void toggle() => setState(() => allSelected ? _selectedPacks.clear() : _selectedPacks.addAll(packs));
+
+    // The text would leave no room for the title.
+    if (hasLargeText(context) || MediaQuery.sizeOf(context).width < 340) {
+      return IconButton(
+        tooltip: label,
+        icon: Icon(allSelected ? Icons.deselect_rounded : Icons.select_all_rounded),
+        color: active,
+        onPressed: toggle,
+      );
+    }
+    return TextButton(
+      style: TextButton.styleFrom(foregroundColor: active),
+      onPressed: toggle,
+      child: Text(label),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bool allSelected = packs.isNotEmpty && _selectedPacks.length == packs.length;
+    final localizations = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
 
     return PopScope(
       canPop: !_isSelectionMode,
@@ -116,124 +165,63 @@ class StickerPacksPageState extends State<StickerPacksPage> {
         pinned: _isSelectionMode,
         leading: _isSelectionMode
             ? IconButton(
-                tooltip: AppLocalizations.of(context)!.cancel,
-                icon: const Icon(Icons.close),
+                tooltip: localizations.cancel,
+                icon: const Icon(Icons.close_rounded),
                 onPressed: () => setState(() => _selectedPacks.clear()),
               )
             : null,
-        title: _isSelectionMode
-            ? AppLocalizations.of(context)!.selectedCount(_selectedPacks.length)
-            : (AppLocalizations.of(context)?.pTitle ?? localizationUnavailable),
-        actions: _isSelectionMode
-            ? [
-                IconButton(
-                  tooltip: allSelected
-                      ? AppLocalizations.of(context)!.deselectAll
-                      : AppLocalizations.of(context)!.selectAll,
-                  icon: Icon(allSelected ? Icons.deselect : Icons.select_all),
-                  onPressed: () {
-                    setState(() {
-                      if (allSelected) {
-                        _selectedPacks.clear();
-                      } else {
-                        _selectedPacks.addAll(packs);
-                      }
-                    });
-                  },
-                ),
-                IconButton(
-                  tooltip: AppLocalizations.of(context)!.exportSelected,
-                  icon: const Icon(Icons.share),
-                  onPressed: _exportSelectedPacks,
-                ),
-                IconButton(
-                  tooltip: AppLocalizations.of(context)!.delete,
-                  icon: const Icon(Icons.delete),
-                  onPressed: _deleteSelectedPacks,
-                ),
-              ]
-            : [
-                IconButton(
-                  tooltip: AppLocalizations.of(context)!.settings,
-                  onPressed: () {
-                    Navigator.of(context).pushNamed("/settings");
-                  },
-                  icon: const Icon(Icons.settings),
-                ),
-              ],
-        fab: _isSelectionMode
-            ? null
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  FloatingActionButton(
-                    // Each tag must be unique, and the other button has the default one.
-                    heroTag: null,
-                    tooltip: AppLocalizations.of(context)!.import,
-                    onPressed: () async {
-                      // Filtering by extension would hide .wastickers and .stickify files, as Android only knows how to
-                      // filter by MIME type and they have none.
-                      final files = await FilePicker.pickFiles(
-                        dialogTitle: AppLocalizations.of(context)!.selectPack,
-                      );
-                      if (!context.mounted) return;
-                      await importPacksWithProgress(
-                        Navigator.of(context, rootNavigator: true),
-                        [for (final file in files) ?file.path],
-                      );
-                    },
-                    mini: true,
-                    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                    foregroundColor: Theme.of(context).colorScheme.onSurface,
-                    child: const Icon(Icons.upload_file),
+        titleSpacing: _isSelectionMode ? 0 : null,
+        titleWidget: _isSelectionMode
+            ? Text(localizations.selectedPacksCount(_selectedPacks.length))
+            : Text(localizations.pTitle, style: theme.textTheme.headlineMedium),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: Space.xs),
+            child: _isSelectionMode
+                ? _buildSelectAll(context)
+                : IconButton(
+                    tooltip: localizations.settings,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    onPressed: () => Navigator.of(context).pushNamed("/settings"),
+                    icon: const Icon(Icons.tune_rounded),
                   ),
-                  const SizedBox(
-                    width: 8,
+          ),
+        ],
+        bottomBar: BottomActions(
+          children: _isSelectionMode
+              ? [
+                  FilledButton.tonal(
+                    onPressed: _exportSelectedPacks,
+                    child: FittedLabel(localizations.export),
                   ),
-                  FloatingActionButton.extended(
-                    onPressed: () {
-                      showDialog(context: context, builder: (_) => CreatePackDialog(packs)).then(
-                        (_) {
-                          savePacks(packs);
-                          update();
-                        },
-                      );
-                    },
-                    icon: const Icon(Icons.add),
-                    label: Text(AppLocalizations.of(context)!.createPack),
+                  FilledButton.tonal(
+                    style: FilledButton.styleFrom(foregroundColor: theme.colorScheme.error),
+                    onPressed: _deleteSelectedPacks,
+                    child: FittedLabel(localizations.delete),
+                  ),
+                ]
+              : [
+                  SquareAction(
+                    icon: Icons.vertical_align_bottom_rounded,
+                    tooltip: localizations.import,
+                    onPressed: _importPacks,
+                  ),
+                  FilledButton.icon(
+                    onPressed: _createPack,
+                    icon: const Icon(Icons.add_rounded, size: 22),
+                    label: FittedLabel(localizations.createPack),
                   ),
                 ],
-              ),
+        ),
         child: packs.isEmpty
-            ? SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(8, 36, 8, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      AppLocalizations.of(context)!.noPacks,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
-                    Opacity(
-                      opacity: .8,
-                      child: Text(
-                        AppLocalizations.of(context)!.clickOnTheBottomRightToAddAStickerPack,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
-                ),
-              )
+            ? EmptyState(title: localizations.noPacks, message: localizations.noPacksHint)
             : DragSelectRegion(
                 selection: () => {
                   for (int i = 0; i < packs.length; i++)
                     if (_selectedPacks.contains(packs[i])) i,
                 },
                 onSelectionChanged: _setPackSelection,
-                child: ListView.separated(
-                  separatorBuilder: (context, index) => Container(),
+                child: ListView.builder(
                   itemBuilder: (context, index) {
                     // The packs can change before the callbacks are called.
                     final pack = packs[index];

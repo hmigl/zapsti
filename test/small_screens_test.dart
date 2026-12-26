@@ -137,6 +137,37 @@ void main() {
     });
   }
 
+  testWidgets("the packs fit with large text, also while selecting", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final size in const [Size(320, 640), Size(640, 320)]) {
+      for (final locale in AppLocalizations.supportedLocales) {
+        tester.view.physicalSize = size;
+        for (final list in [<StickerPack>[], [pack()]]) {
+          packs = list;
+          await tester.pumpWidget(
+            MaterialApp(
+              key: UniqueKey(),
+              theme: buildTheme(Brightness.light),
+              locale: locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const StickerPacksPage(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: "$size, $locale, ${list.length} packs");
+        }
+        await tester.longPress(find.text(longText));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: "$size, $locale, selecting");
+      }
+    }
+  });
+
   testWidgets("a text layer stays at the same place when it fits", (tester) async {
     await tester.pumpWidget(
       MaterialApp(

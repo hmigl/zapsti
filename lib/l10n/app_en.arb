@@ -55,7 +55,7 @@
     "description": "The title of the application"
   },
   "title": "Title",
-  "pTitle": "My sticker packs",
+  "pTitle": "Your packs",
   "cropYourSticker": "Crop your sticker",
   "done": "Done",
   "noTitle": "No title",
@@ -66,8 +66,8 @@
   "whatsappMayNeed3Stickers": "WhatsApp may be asking for at least 3 stickers. Add more to this pack and try again.",
   "youCanTHaveMoreThan30Stickers": "You can't have more than 30 stickers",
   "addToWhatsapp": "Add to WhatsApp",
-  "clickOnTheBottomRightToAddAStickerPack": "Click on the bottom right to add a sticker pack",
-  "noPacks": "No packs",
+  "noPacksHint": "Create one to gather your stickers, or import one that is ready.",
+  "noPacks": "No packs yet",
   "settings": "Settings",
   "theme": "Theme",
   "system": "System",
@@ -183,6 +183,22 @@
   "speed": "Speed",
   "selectedCount": "{count} selected",
   "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectedPacksCount": "{count} selected",
+  "@selectedPacksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickerCount": "{count, plural, =0{No stickers} =1{1 sticker} other{{count} stickers}}",
+  "@stickerCount": {
     "placeholders": {
       "count": {
         "type": "int"

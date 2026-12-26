@@ -23,12 +23,13 @@ import 'package:stickers/generated/intl/app_localizations.dart';
 /// All screens have some thing in common.
 /// Having a widget with all the common parts makes it easier to modify later.
 class DefaultActivity extends StatelessWidget {
-  const DefaultActivity({super.key, required this.child, this.appBar, this.fab, this.resizeToAvoidBottomInset});
+  const DefaultActivity({super.key, required this.child, this.appBar, this.fab, this.bottomBar, this.resizeToAvoidBottomInset});
 
   final Widget child;
   final bool? resizeToAvoidBottomInset;
   final PreferredSizeWidget? appBar;
   final Widget? fab;
+  final Widget? bottomBar;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +38,7 @@ class DefaultActivity extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 1600),
         child: Scaffold(
           floatingActionButton: fab,
+          bottomNavigationBar: bottomBar,
           appBar: appBar,
           body: child,
           resizeToAvoidBottomInset: resizeToAvoidBottomInset,
@@ -50,11 +52,13 @@ class DefaultSliverActivity extends StatelessWidget {
   final Widget child;
   final String? title;
   final Widget? titleWidget;
+  final double? titleSpacing;
   final List<Widget>? actions;
   final Widget? leading;
   final Color? titleBackground;
   final Color? titleColor;
   final Widget? fab;
+  final Widget? bottomBar;
   final GlobalKey<NestedScrollViewState>? nestedScrollViewKey;
   final bool? pinned;
 
@@ -70,7 +74,9 @@ class DefaultSliverActivity extends StatelessWidget {
     this.titleBackground,
     this.titleColor,
     this.titleWidget,
+    this.titleSpacing,
     this.fab,
+    this.bottomBar,
     this.nestedScrollViewKey,
     this.pinned,
     this.resizeToAvoidBottomInset,
@@ -86,6 +92,7 @@ class DefaultSliverActivity extends StatelessWidget {
         );
     return DefaultActivity(
       fab: fab,
+      bottomBar: bottomBar,
       resizeToAvoidBottomInset: resizeToAvoidBottomInset,
       child: NestedScrollView(
         key: nestedScrollViewKey,
@@ -96,6 +103,7 @@ class DefaultSliverActivity extends StatelessWidget {
               backgroundColor: titleBackground,
               leading: leading,
               title: t,
+              titleSpacing: titleSpacing,
               floating: true,
               pinned: pinned ?? false,
               forceElevated: innerBoxIsScrolled,
