@@ -279,5 +279,10 @@
   "colorBrown": "Marrom",
   "colorBlueGrey": "Cinza-azulado",
   "colorWhite": "Branco",
-  "colorBlack": "Preto"
+  "colorBlack": "Preto",
+  "cutoutTool": "Recortar",
+  "cutoutHint": "Contorne o que você quer manter. Use dois dedos para dar zoom.",
+  "showCutOff": "Mostrar o que foi cortado",
+  "startOver": "Recomeçar",
+  "discardCutout": "Descartar as mudanças no recorte?"
 }

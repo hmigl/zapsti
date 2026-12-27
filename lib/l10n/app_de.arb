@@ -279,5 +279,10 @@
   "colorBrown": "Braun",
   "colorBlueGrey": "Blaugrau",
   "colorWhite": "Weiß",
-  "colorBlack": "Schwarz"
+  "colorBlack": "Schwarz",
+  "cutoutTool": "Freistellen",
+  "cutoutHint": "Umrande, was du behalten möchtest. Zoome mit zwei Fingern.",
+  "showCutOff": "Entferntes anzeigen",
+  "startOver": "Von vorn beginnen",
+  "discardCutout": "Änderungen am Ausschnitt verwerfen?"
 }

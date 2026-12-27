@@ -282,5 +282,10 @@
   "colorBrown": "Коричневый",
   "colorBlueGrey": "Серо-голубой",
   "colorWhite": "Белый",
-  "colorBlack": "Чёрный"
+  "colorBlack": "Чёрный",
+  "cutoutTool": "Вырезать",
+  "cutoutHint": "Обведите то, что хотите оставить. Масштабируйте двумя пальцами.",
+  "showCutOff": "Показать вырезанное",
+  "startOver": "Начать заново",
+  "discardCutout": "Отменить изменения выреза?"
 }

@@ -421,5 +421,10 @@
   "colorBrown": "Brown",
   "colorBlueGrey": "Blue grey",
   "colorWhite": "White",
-  "colorBlack": "Black"
+  "colorBlack": "Black",
+  "cutoutTool": "Cut out",
+  "cutoutHint": "Draw around what you want to keep. Use two fingers to zoom.",
+  "showCutOff": "Show what is cut off",
+  "startOver": "Start over",
+  "discardCutout": "Discard the changes to the cut?"
 }

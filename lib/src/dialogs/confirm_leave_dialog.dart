@@ -3,12 +3,15 @@ import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/dialogs/app_dialog.dart';
 
 class ConfirmLeaveDialog extends StatelessWidget {
-  const ConfirmLeaveDialog({super.key});
+  const ConfirmLeaveDialog({super.key, this.title});
+
+  /// Asks about leaving the editor by default.
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
     return AppDialog(
-      title: Text(AppLocalizations.of(context)!.leaveEditor),
+      title: Text(title ?? AppLocalizations.of(context)!.leaveEditor),
       content: Text(AppLocalizations.of(context)!.editsNotSaved),
       actions: [
         TextButton(

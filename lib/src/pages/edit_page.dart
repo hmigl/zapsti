@@ -21,6 +21,7 @@ import 'package:stickers/src/dialogs/eyedropper_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
+import 'package:stickers/src/pages/cutout_page.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
 import 'package:stickers/src/theme/palette.dart';
@@ -29,6 +30,7 @@ import 'package:stickers/src/widgets/color_swatches.dart';
 import 'package:stickers/src/video/common.dart';
 import 'package:stickers/src/video/gif_transcoder.dart';
 import 'package:stickers/src/video/overlay_encode.dart';
+import 'package:stickers/src/widgets/cutout.dart';
 import 'package:stickers/src/widgets/draw_layer.dart';
 import 'package:stickers/src/widgets/emoji_field.dart';
 import 'package:stickers/src/widgets/empty_state.dart';
@@ -104,9 +106,12 @@ class _EditPageState extends State<EditPage> {
   /// The sticker is 512x512 as opposed to the canvas, which is why we need a scale factor
   double scaleFactor = 0;
 
-  /// The layers when the editor was opened, as they are saved.
-  String? _initialLayers;
+  /// The layers and cutout when the editor was opened, as they are saved.
+  String? _initialEdits;
   final List<EditorLayer> _layers = [];
+
+  /// The areas of the photo to keep. Empty when nothing is cut.
+  List<CutoutOutline> _cutout = const [];
 
   Iterable<EditorText> get _texts => _layers.whereType<TextLayer>().map((layer) => layer.text);
 
@@ -119,6 +124,7 @@ class _EditPageState extends State<EditPage> {
     final data = widget.editorData == null ? null : _loadEditorData(widget.editorData!);
     if (data != null) {
       _source = File(data.background);
+      _cutout = data.cutout;
       for (final layer in data.layers) {
         _layers.add(layer is TextLayer ? _createTextLayer(layer.text, openEditor: false) : layer);
       }
@@ -334,12 +340,13 @@ class _EditPageState extends State<EditPage> {
     // Held sideways, the canvas goes down to the edge of the screen, which must be left to the system.
     final systemBar = isHorizontal ? MediaQuery.viewPaddingOf(context).bottom : 0.0;
     // The same for every tool, as the texts have to be resized with the canvas.
-    final side = isHorizontal
-        ? min(constraints.maxHeight - systemBar - Space.lg, constraints.maxWidth / 2 - Space.lg)
-        : min(
-            512.0,
-            min(constraints.maxWidth - 2 * Space.lg, max(160.0, constraints.maxHeight - _heightBelowCanvas)),
-          );
+    // Not larger than the photo, which isn't enlarged.
+    final side = min(
+      512.0,
+      isHorizontal
+          ? min(constraints.maxHeight - systemBar - Space.lg, constraints.maxWidth / 2 - Space.lg)
+          : min(constraints.maxWidth - 2 * Space.lg, max(160.0, constraints.maxHeight - _heightBelowCanvas)),
+    );
     final canvas = SizedBox.square(dimension: side, child: _buildPreview());
     final controls = Center(
       child: ConstrainedBox(
@@ -375,7 +382,7 @@ class _EditPageState extends State<EditPage> {
           // We have to do this after loading from json
           // We cannot do this in initState because scaleFactor cannot be defined there.
           denormalizeTexts();
-          _initialLayers = jsonEncode(_normalizedLayers);
+          _initialEdits = _encodedEdits;
         } else {
           // The canvas was resized, e.g. on rotation; texts are in canvas coordinates.
           _scaleTexts(newScaleFactor / scaleFactor);
@@ -419,7 +426,7 @@ class _EditPageState extends State<EditPage> {
                     if (_isWebpVideo)
                       StickerView(path: _source.path, playback: _playback)
                     else if (widget.mediaType == StickerMediaType.picture)
-                      Image.file(_source)
+                      Cutout(outlines: _cutout, scale: scaleFactor, child: Image.file(_source))
                     else if (_controller != null && _controller!.value.isInitialized)
                       Center(
                         child: AspectRatio(
@@ -501,6 +508,7 @@ class _EditPageState extends State<EditPage> {
             _playback.stop();
             setState(() => _drawing = true);
           }),
+          if (widget.mediaType == StickerMediaType.picture) _tool(Icons.content_cut, l10n.cutoutTool, _cutOut),
           if (_isInPack) _tool(Icons.volume_up_outlined, l10n.soundTool, _showSoundSheet),
         ],
       ),
@@ -760,6 +768,14 @@ class _EditPageState extends State<EditPage> {
     ];
   }
 
+  Future<void> _cutOut() async {
+    _playback.stop();
+    final outlines = await Navigator.of(context).push<List<CutoutOutline>>(
+      MaterialPageRoute(builder: (_) => CutoutPage(image: _source, outlines: _cutout, canvasSide: scaleFactor * 512)),
+    );
+    if (outlines != null && mounted) setState(() => _cutout = outlines);
+  }
+
   void _addText() {
     _drawing = false;
     EditorText text = EditorText(
@@ -783,7 +799,7 @@ class _EditPageState extends State<EditPage> {
     // It must have some, so it keeps the previous or default ones.
     final emojis = _emojis.text.isEmpty ? null : _emojis.text.characters.toList();
     try {
-      if (replace && jsonEncode(_normalizedLayers) == _initialLayers) {
+      if (replace && _encodedEdits == _initialEdits) {
         // Encoding the same image again would take time and make it worse.
         final sticker = widget.pack.stickers[widget.index];
         if (emojis != null) sticker.emojis = emojis;
@@ -801,7 +817,7 @@ class _EditPageState extends State<EditPage> {
 
       final Uint8List data;
       if (widget.mediaType == StickerMediaType.picture) {
-        final image = await renderSticker(layers, background: _source);
+        final image = await renderSticker(layers, background: _source, cutout: _cutout);
         try {
           data = await encodeStaticSticker(image);
         } finally {
@@ -813,6 +829,7 @@ class _EditPageState extends State<EditPage> {
       final editorData = EditorData(
         background: _source.path,
         layers: _normalizedLayers,
+        cutout: _cutout,
       );
       if (widget.returnResult) {
         _leave(data);
@@ -865,6 +882,8 @@ class _EditPageState extends State<EditPage> {
     for (final layer in _layers)
       layer is TextLayer ? TextLayer(_normalized(layer.text), rbKey: _rbKey) : layer,
   ];
+
+  String get _encodedEdits => jsonEncode([_normalizedLayers, _cutout]);
 
   void _scaleTexts(double ratio) {
     for (EditorText text in _texts) {
