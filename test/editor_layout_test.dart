@@ -12,6 +12,7 @@ import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/edit_text_dialog.dart';
+import 'package:stickers/src/dialogs/eyedropper_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
@@ -383,6 +384,36 @@ void main() {
     expect(dot.right, lessThanOrEqualTo(800));
     final title = find.descendant(of: find.byType(TextEditingDialog), matching: find.text("Text"));
     expect(tester.getRect(title).left, closeTo(400 + 16, 1));
+  });
+
+  testWidgets("the eyedropper sees the text being edited", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    await openText(tester);
+    // A color that nothing else on the sticker has.
+    const color = Color(0xFF12EF34);
+    tester.widget<TextEditingDialog>(find.byType(TextEditingDialog)).parent.text.textColor = color;
+    await tester.enterText(find.byType(EditableText).last, "MMMM");
+    await tester.tap(find.byIcon(Icons.water_drop_outlined));
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tap(find.byType(EyedropperButton));
+    var pixels = Uint8List(0);
+    for (var i = 0; i < 20 && pixels.isEmpty; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 100));
+      final shown = find.descendant(of: find.byType(EyedropperDialog), matching: find.byType(RawImage));
+      if (shown.evaluate().isEmpty) continue;
+      final image = tester.widget<RawImage>(shown).image!;
+      await tester.runAsync(() async {
+        pixels = Uint8List.sublistView((await image.toByteData(format: ui.ImageByteFormat.rawRgba))!);
+      });
+    }
+    expect([for (var i = 0; i < pixels.length; i += 4) pixels.sublist(i, i + 3).join(",")], contains("18,239,52"));
+    // Hidden again, so that the text screen doesn't show it twice.
+    expect(find.descendant(of: find.byType(TextLayer), matching: find.text("MMMM")), findsNothing);
   });
 
   testWidgets("screen readers get the names of colors and what emojis are for", (tester) async {

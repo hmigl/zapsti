@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:image_editor/image_editor.dart';
 import 'package:stickers/src/dialogs/edit_text_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
@@ -73,6 +76,7 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
 
   /// Hidden meanwhile, as the editing dialog shows it over the sticker.
   bool _isEditing = false;
+  bool _isCaptured = false;
 
   @override
   void initState() {
@@ -80,6 +84,21 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
     if (widget.openNextFrame) {
       WidgetsBinding.instance.addPostFrameCallback((_) => enableEditing());
     }
+  }
+
+  /// The canvas with this text as it is being edited, which is only shown for that.
+  Future<ui.Image> _captureWithText() async {
+    final boundary = widget.rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary;
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    setState(() {
+      _isCaptured = true;
+      widget.text.text = _controller.text;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    // Takes the canvas as it is now, so the text can be hidden before the image is ready.
+    final image = boundary.toImage(pixelRatio: pixelRatio);
+    if (mounted) setState(() => _isCaptured = false);
+    return image;
   }
 
   void enableEditing() {
@@ -96,6 +115,7 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
         body: TextEditingDialog(
           key: _editorKey,
           rbKey: widget.rbKey,
+          captureWithText: _captureWithText,
           disableEditing: disableEditing,
           controller: _controller,
           focusNode: _focusNode,
@@ -120,7 +140,7 @@ class TextLayerState extends State<TextLayer> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     // Must match the padding used by the native renderer.
     final padding = widget.text.fontSize * (FontsRegistry.sizeMultiplier(widget.text.fontName) ?? 1) * 0.25;
-    if (_isEditing) return const SizedBox.shrink();
+    if (_isEditing && !_isCaptured) return const SizedBox.shrink();
     return Transform(
       origin: const Offset(0, 0),
       transform: widget.text.transform,

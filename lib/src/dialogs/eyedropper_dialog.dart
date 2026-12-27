@@ -4,14 +4,13 @@ import 'dart:ui' as ui;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/theme/palette.dart';
 
 class EyedropperDialog extends StatefulWidget {
-  final RenderRepaintBoundary boundary;
+  final Future<ui.Image> capture;
 
-  const EyedropperDialog(this.boundary, {super.key});
+  const EyedropperDialog(this.capture, {super.key});
 
   @override
   State<EyedropperDialog> createState() => _EyedropperDialogState();
@@ -28,7 +27,7 @@ class _EyedropperDialogState extends State<EyedropperDialog> {
   Uint8List? _imageData;
 
   Future<ui.Image> _getImage() async {
-    final image = await widget.boundary.toImage(pixelRatio: MediaQuery.of(context).devicePixelRatio);
+    final image = await widget.capture;
     if (mounted) {
       _samplePosition = Offset(
         image.width / 2 / MediaQuery.of(context).devicePixelRatio,

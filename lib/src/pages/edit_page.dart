@@ -1021,7 +1021,8 @@ class _EditPageState extends State<EditPage> {
   Future<void> _pickBrushColor() async {
     _pickedColor = await showDialog(
         context: context,
-        builder: (context) => EyedropperDialog(_rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary));
+        builder: (context) => EyedropperDialog((_rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary)
+            .toImage(pixelRatio: MediaQuery.devicePixelRatioOf(context))));
     if (_pickedColor == null || !mounted) return;
     setState(() => _brushColor = _pickedColor!);
   }
