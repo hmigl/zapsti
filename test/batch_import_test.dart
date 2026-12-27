@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:stickers/src/app.dart';
 import 'package:stickers/src/data/batch_import.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/globals.dart';
+import 'package:stickers/src/pages/sticker_packs_page.dart';
 import 'package:stickers/src/settings/settings.dart';
 
 void main() {
@@ -23,6 +25,9 @@ void main() {
 
   /// The areas of images that were cropped, like the native side receives them.
   late List<Rect> crops;
+
+  /// The names of the packs that were sent to WhatsApp.
+  late List<String> sent;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -40,22 +45,30 @@ void main() {
     }
     packs = [];
     crops = [];
+    sent = [];
     ImageEditorCommon.registerWith();
     messenger.setMockMethodCallHandler(const MethodChannel('de.loicezt.stickers/methods'), (_) async => null);
     messenger.setMockMethodCallHandler(const MethodChannel('com.fluttercandies/image_editor'), (call) async {
       if (call.method == 'fileToMemory') {
         final options = call.arguments['options'] as List;
-        final clip = options.firstWhere((option) => option['type'] == 'clip')['value'] as Map;
-        crops.add(
-          Rect.fromLTWH(
-            (clip['x'] as num).toDouble(),
-            (clip['y'] as num).toDouble(),
-            (clip['width'] as num).toDouble(),
-            (clip['height'] as num).toDouble(),
-          ),
-        );
+        // The tray icon is only scaled.
+        for (final option in options.where((option) => option['type'] == 'clip')) {
+          final clip = option['value'] as Map;
+          crops.add(
+            Rect.fromLTWH(
+              (clip['x'] as num).toDouble(),
+              (clip['y'] as num).toDouble(),
+              (clip['width'] as num).toDouble(),
+              (clip['height'] as num).toDouble(),
+            ),
+          );
+        }
       }
-      return Uint8List(1);
+      return _sticker;
+    });
+    messenger.setMockMethodCallHandler(const MethodChannel('whatsapp_stickers_plus'), (call) async {
+      if (call.method == 'sendToWhatsApp') sent.add(call.arguments['name'] as String);
+      return null;
     });
   });
 
@@ -78,18 +91,19 @@ void main() {
   });
 
   testWidgets("photos shared in quick mode are not decoded to find out their size", (tester) async {
-    Future<void> settle() async {
-      for (var i = 0; i < 20; i++) {
+    Future<void> waitFor(bool Function() isDone) async {
+      for (var i = 0; i < 500 && !isDone(); i++) {
         await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 10)));
         await tester.pump(const Duration(milliseconds: 50));
       }
+      expect(isDone(), isTrue);
     }
 
     final handler = _ShareHandler();
     ShareHandlerPlatform.instance = handler;
     settings.quickMode.value = true;
     await tester.pumpWidget(const StickersApp());
-    await settle();
+    await waitFor(() => handler.shared.hasListener && find.byType(StickerPacksPage).evaluate().isNotEmpty);
 
     // Only has the header, so decoding it fails.
     final file = photo(width: 4000, height: 3000);
@@ -102,13 +116,18 @@ void main() {
         attachments: [SharedAttachment(path: file.path.replaceAll("\\", "/"), type: SharedAttachmentType.image)],
       ),
     );
-    await settle();
+    // The last step. It checks the pack first, and shows an error if WhatsApp wouldn't accept it.
+    await waitFor(() => sent.isNotEmpty || find.byType(ErrorDialog).evaluate().isNotEmpty);
     expect(find.byType(ErrorDialog), findsNothing);
     expect(crops, [const Rect.fromLTWH(0, 0, 4000, 3000)]);
     expect(packs.single.stickers, hasLength(1));
+    expect(sent, [packs.single.title]);
     expect(file.existsSync(), isFalse);
   });
 }
+
+/// An empty sticker, which WhatsApp would accept.
+final _sticker = base64Decode('UklGRiwAAABXRUJQVlA4TB8AAAAv/8F/EAcQEREQCCT7e89QRP8z/vOf//znP//5z/8BAA==');
 
 class _ShareHandler extends ShareHandlerPlatform {
   final shared = StreamController<SharedMedia>.broadcast();
