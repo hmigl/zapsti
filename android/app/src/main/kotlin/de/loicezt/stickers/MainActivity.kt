@@ -197,6 +197,19 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                "removeBackground" -> {
+                    val photo = File(call.arguments as String)
+                    scope.launch {
+                        try {
+                            result.success(withContext(Dispatchers.Default) {
+                                BackgroundRemover.remove(this@MainActivity, photo)
+                            })
+                        } catch (e: Exception) {
+                            result.error("REMOVE_FAILED", e.toString(), null)
+                        }
+                    }
+                }
+
                 "createPreview" -> {
                     val args = call.arguments as Map<*, *>
                     val source = File(args["source"] as String)

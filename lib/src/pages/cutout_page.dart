@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/checker_painter.dart';
 import 'package:stickers/src/dialogs/confirm_leave_dialog.dart';
@@ -48,6 +49,29 @@ class _CutoutPageState extends State<CutoutPage> {
   List<CutoutOutline> get _outlines => _history[_current];
 
   bool _showsRemoved = false;
+
+  // PROTOTYPE for #17: only a preview, which isn't saved.
+  static const _methodChannel = MethodChannel('de.loicezt.stickers/methods');
+  Uint8List? _subject;
+  String? _report;
+  bool _isRemoving = false;
+
+  Future<void> _removeBackground() async {
+    if (_subject != null) return setState(() => _subject = _report = null);
+    setState(() => _isRemoving = true);
+    try {
+      final result = await _methodChannel.invokeMapMethod<String, dynamic>('removeBackground', widget.image.path);
+      if (!mounted) return;
+      setState(() {
+        _subject = result!['png'];
+        _report = result['report'];
+      });
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _report = e.message);
+    } finally {
+      if (mounted) setState(() => _isRemoving = false);
+    }
+  }
 
   /// The outline being drawn, in the coordinates of the sticker.
   final _drawn = ValueNotifier<List<Offset>>(const []);
@@ -213,6 +237,17 @@ class _CutoutPageState extends State<CutoutPage> {
             padding: const EdgeInsets.symmetric(horizontal: Space.lg),
             child: Text(l10n.cutoutHint, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
           ),
+          TextButton(
+            onPressed: _isRemoving ? null : _removeBackground,
+            child: Text(
+              _isRemoving
+                  ? 'Removing…'
+                  : _subject == null
+                  ? 'Remove background (test)'
+                  : 'Show whole photo',
+            ),
+          ),
+          if (_report case final report?) Text(report, style: Theme.of(context).textTheme.bodySmall),
           SwitchListTile(
             title: Text(l10n.showCutOff),
             value: _showsRemoved,
@@ -247,7 +282,10 @@ class _CutoutPageState extends State<CutoutPage> {
           dimension: widget.canvasSide,
           child: Align(
             alignment: Alignment.topLeft,
-            child: Image.file(widget.image, filterQuality: FilterQuality.medium),
+            child: switch (_subject) {
+              final subject? => Image.memory(subject, filterQuality: FilterQuality.medium),
+              null => Image.file(widget.image, filterQuality: FilterQuality.medium),
+            },
           ),
         ),
       ),
