@@ -521,10 +521,12 @@ class _EditPageState extends State<EditPage> {
         BottomActions(
           children: [
             if (_editsExistingSticker) ...[
-              FilledButton.tonal(
-                onPressed: _isBusy ? null : () => addSticker(context),
-                child: Text(l10n.saveCopy, textAlign: TextAlign.center),
-              ),
+              // WhatsApp takes 30 at most, and the pack page also hides the tile to add one then.
+              if (widget.pack.stickers.length < 30)
+                FilledButton.tonal(
+                  onPressed: _isBusy ? null : () => addSticker(context),
+                  child: Text(l10n.saveCopy, textAlign: TextAlign.center),
+                ),
               FilledButton(
                 onPressed: _isBusy ? null : () => addSticker(context, replace: true),
                 child: Text(l10n.save, textAlign: TextAlign.center),

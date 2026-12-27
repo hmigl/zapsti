@@ -55,7 +55,7 @@ void main() {
 
   tearDown(() => root.deleteSync(recursive: true));
 
-  Future<void> open(WidgetTester tester, Locale locale) async {
+  Future<void> open(WidgetTester tester, Locale locale, {int stickers = 1}) async {
     final background = File("$packsDir/background.png");
     await tester.runAsync(() async {
       final recorder = ui.PictureRecorder();
@@ -65,7 +65,7 @@ void main() {
       background.writeAsBytesSync(Uint8List.sublistView(data!));
     });
     final pack = StickerPack("A very long name of a pack that doesn't fit", "a", "a", [
-      Sticker(background.path, ["x", "y", "z"], null),
+      for (var i = 0; i < stickers; i++) Sticker(background.path, ["x", "y", "z"], null),
     ], "1", false);
     await tester.pumpWidget(
       MaterialApp(
@@ -141,6 +141,16 @@ void main() {
       }
     });
   }
+
+  testWidgets("a copy can't be saved in a full pack", (tester) async {
+    await open(tester, const Locale("en"), stickers: 29);
+    expect(find.text("Save copy"), findsOneWidget);
+    expect(find.text("Save"), findsOneWidget);
+
+    await open(tester, const Locale("en"), stickers: 30);
+    expect(find.text("Save copy"), findsNothing);
+    expect(find.text("Save"), findsOneWidget);
+  });
 
   testWidgets("the text screen reaches the edges and remembers what was chosen", (tester) async {
     tester.view.devicePixelRatio = 1;
