@@ -40,7 +40,8 @@ object BackgroundRemover {
         val pssPeak: Long
         val loaded: Long
         val ran: Long
-        Interpreter(model, Interpreter.Options().setNumThreads(4)).use {
+        // With XNNPACK, LiteRT's Java API ignores the number of threads and runs on one: 3.6 s instead of 2.5 s.
+        Interpreter(model, Interpreter.Options().setNumThreads(4).setUseXNNPACK(false)).use {
             loaded = SystemClock.elapsedRealtime()
             it.run(input, output)
             ran = SystemClock.elapsedRealtime()
