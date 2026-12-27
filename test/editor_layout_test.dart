@@ -296,6 +296,39 @@ void main() {
     expect(shown, lessThan(canvasSide));
   });
 
+  testWidgets("the keyboard doesn't turn the text screen sideways", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    await openText(tester);
+
+    final preview = find.ancestor(of: find.byType(EditableText), matching: find.byType(ClipRRect)).first;
+    // All leave less height than width above them. The last one leaves almost none.
+    for (final (keyboard, minPreview) in [(300.0, 110.0), (360.0, 40.0), (500.0, 0.0)]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await tester.pump(const Duration(seconds: 1));
+      if (minPreview > 0) {
+        // The tallest tool.
+        await tester.tap(find.byIcon(Icons.adjust));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(tester.takeException(), isNull, reason: "keyboard of $keyboard");
+      if (minPreview == 0) continue;
+
+      expect(tester.getSize(preview).height, greaterThanOrEqualTo(minPreview));
+      // A whole row of the options can be seen.
+      final options = find.ancestor(of: find.byType(ColorDot).first, matching: find.byType(SingleChildScrollView)).at(1);
+      expect(tester.getSize(options).height, greaterThanOrEqualTo(56));
+      // Below the preview, and above the keyboard.
+      final tab = tester.getRect(find.byIcon(Icons.adjust));
+      expect(tab.top, greaterThan(tester.getRect(preview).bottom));
+      expect(tab.bottom, lessThanOrEqualTo(640 - keyboard));
+    }
+  });
+
   /// Adds a text that says [text] with the text tool.
   Future<void> addText(WidgetTester tester, String text) async {
     await openText(tester);
