@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -396,6 +397,47 @@ void main() {
     await tester.tap(find.byIcon(Icons.water_drop_outlined));
     await tester.pump(const Duration(seconds: 1));
     expect(find.bySemanticsLabel("White"), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets("screen readers get what is chosen on the text screen, and stay on it", (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    await openText(tester);
+
+    SemanticsNode node(String label) => tester.getSemantics(find.bySemanticsLabel(label));
+    bool isSelected(String label) => node(label).flagsCollection.isSelected == ui.Tristate.isTrue;
+
+    /// Taps [label], which must become the chosen one without being replaced by another node.
+    Future<void> choose(String label) async {
+      expect(isSelected(label), isFalse, reason: label);
+      final id = node(label).id;
+      await tester.tap(find.bySemanticsLabel(label));
+      await tester.pump(const Duration(seconds: 1));
+      expect(isSelected(label), isTrue, reason: label);
+      expect(node(label).id, id, reason: label);
+    }
+
+    // It fades in, and is hidden from screen readers at first.
+    await tester.pump(const Duration(seconds: 1));
+    final fonts = [for (var i = 0; i < 2; i++) FontsRegistry.at(i).display ?? FontsRegistry.at(i).family];
+    expect(isSelected(fonts[0]), isTrue);
+    await choose(fonts[1]);
+    await choose(fonts[0]);
+
+    for (final icon in [Icons.adjust, Icons.indeterminate_check_box_outlined]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pump(const Duration(seconds: 1));
+      expect(isSelected("None"), isTrue);
+      await choose("White");
+      expect(isSelected("None"), isFalse);
+      await choose("Black");
+      await choose("None");
+      expect(isSelected("Black"), isFalse);
+    }
     semantics.dispose();
   });
 
