@@ -185,7 +185,7 @@ class _EditPageState extends State<EditPage> {
   }
 
   /// Whether this edits a sticker already in the pack, which can be replaced.
-  bool get _editsExistingSticker => !widget.returnResult && widget.index < widget.pack.stickers.length;
+  bool get _editsExistingSticker => _isInPack && widget.index < widget.pack.stickers.length;
 
   /// Whether the sticker can't be changed now, because it's being exported or its sound is being recorded or
   /// trimmed.

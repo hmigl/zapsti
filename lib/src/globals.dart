@@ -19,7 +19,9 @@ late String googleFontsDir;
 late String customFontsDir;
 
 /// Index passed to the crop and edit pages to make a pack's tray icon instead of a sticker.
-const int trayIndex = 30;
+///
+/// No sticker has it, not even in packs over the limit.
+const int trayIndex = -1;
 
 late List<StickerPack> packs;
 final navigatorKey = GlobalKey<NavigatorState>();
