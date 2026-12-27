@@ -54,8 +54,23 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
   double? _canvasSide;
   Size? _screen;
 
+  /// The keys of the fonts and colors. Each keeps its own when another one is chosen, so that screen readers stay where
+  /// they are and the ripple of a tap isn't cut off.
+  final _choiceKeys = <Object, GlobalKey>{};
+
+  GlobalKey _choiceKey(Object choice) => _choiceKeys.putIfAbsent(choice, GlobalKey.new);
+
   /// The chosen font or color in the row that is shown.
-  final _chosen = GlobalKey();
+  Object? get _chosen {
+    final text = widget.parent.text;
+    return switch (_currentTool) {
+      0 when _font >= 0 => FontsRegistry.at(_font),
+      2 => text.textColor.toARGB32(),
+      3 => text.outlineColor.toARGB32(),
+      4 => text.background.toARGB32(),
+      _ => null,
+    };
+  }
 
   @override
   void initState() {
@@ -81,7 +96,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
 
   /// Scrolls the row of the current tool, if needed, so that what is chosen can be seen.
   void _showChosen() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        final chosen = _chosen.currentContext;
+        final chosen = _choiceKeys[_chosen]?.currentContext;
         if (chosen == null) return;
         // Only the row, not what is around it.
         final position = Scrollable.of(chosen).position;
@@ -365,7 +380,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
           children: [
             for (var i = 0; i < FontsRegistry.fontCount; i++)
               Padding(
-                key: _font == i ? _chosen : null,
+                key: _choiceKey(FontsRegistry.at(i)),
                 padding: const EdgeInsetsDirectional.only(end: Space.sm),
                 child: FontPreview(FontsRegistry.at(i), active: _font == i, onTap: () => _setFont(i)),
               ),
@@ -445,7 +460,7 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
           for (final c in [Colors.white, Colors.black, ...swatches.where((c) => c != Colors.white && c != Colors.black)])
             KeyedSubtree(
               // Saved colors aren't the same objects as the swatches.
-              key: c.toARGB32() == selected.toARGB32() ? _chosen : null,
+              key: _choiceKey(c.toARGB32()),
               child: ColorDot(c, isSelected: c.toARGB32() == selected.toARGB32(), onTap: () => onPicked(c)),
             ),
         ],
@@ -548,7 +563,8 @@ class _OffButton extends StatelessWidget {
         foregroundColor: isActive ? colors.onActive : null,
       ),
       onPressed: isActive ? () {} : onPressed,
-      child: Text(AppLocalizations.of(context)!.without),
+      // Inside, as the button has its own node for screen readers.
+      child: Semantics(selected: isActive, child: Text(AppLocalizations.of(context)!.without)),
     );
   }
 }
