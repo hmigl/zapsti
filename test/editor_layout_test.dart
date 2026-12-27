@@ -263,6 +263,72 @@ void main() {
     expect(shown, lessThan(canvasSide));
   });
 
+  /// Adds a text that says [text] with the text tool.
+  Future<void> addText(WidgetTester tester, String text) async {
+    await openText(tester);
+    await tester.enterText(find.byType(EditableText).last, text);
+    // Done looks for the route of the page, which it isn't under here.
+    Navigator.of(tester.element(find.byType(TextEditingDialog))).pop();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets("a text can be dragged after one below it was deleted", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    await addText(tester, "first");
+    await addText(tester, "second");
+
+    Future<double> drag(String text, double distance) async {
+      final before = tester.getCenter(find.text(text).last).dy;
+      await tester.timedDragFrom(
+        tester.getCenter(find.text(text).last),
+        Offset(0, distance),
+        const Duration(milliseconds: 300),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      return tester.getCenter(find.text(text).last).dy - before;
+    }
+
+    // Out of the way of the second one, as both start in the center.
+    expect(await drag("first", -120), lessThan(-50));
+    await tester.tap(find.text("first").last);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text("first"), findsNothing);
+
+    expect(await drag("second", 120), greaterThan(50));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("clearing the drawing below a text doesn't open the text", (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    await open(tester, const Locale("en"));
+    final canvas = find.ancestor(of: find.byType(CustomPaint), matching: find.byType(RepaintBoundary)).first;
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pump();
+    await tester.timedDrag(canvas, const Offset(50, 50), const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pump();
+    await addText(tester, "hi");
+
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(TextEditingDialog), findsNothing);
+    expect(find.text("hi"), findsWidgets);
+  });
+
   testWidgets("turning the phone keeps the chosen color in view and the title in line", (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
