@@ -26,6 +26,9 @@ class TextEditingDialog extends StatefulWidget {
 
   final GlobalKey rbKey;
 
+  /// The sticker with the edited text, for the eyedropper.
+  final Future<ui.Image> Function() captureWithText;
+
   const TextEditingDialog({
     super.key,
     required this.disableEditing,
@@ -34,6 +37,7 @@ class TextEditingDialog extends StatefulWidget {
     required this.parent,
     this.onDelete,
     required this.rbKey,
+    required this.captureWithText,
   });
 
   @override
@@ -531,10 +535,8 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
   }
 
   Future<void> _pickColor(void Function(Color) onPicked) async {
-    final color = await showDialog<Color>(
-        context: context,
-        builder: (context) =>
-            EyedropperDialog(widget.rbKey.currentContext!.findRenderObject() as RenderRepaintBoundary));
+    final image = widget.captureWithText();
+    final color = await showDialog<Color>(context: context, builder: (context) => EyedropperDialog(image));
     if (color != null && mounted) onPicked(color);
   }
 
