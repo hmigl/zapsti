@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -47,6 +48,9 @@ class TextEditingDialog extends StatefulWidget {
 class _TextEditingDialogState extends State<TextEditingDialog> {
   /// The width [EditableText] doesn't use for text: its cursor and the gap before it.
   static const _cursorSpace = 3.0;
+
+  /// The height the preview keeps when the screen is upright, at the cost of the options of the tools.
+  static const _minPreview = 120.0;
 
   late int _font = FontsRegistry.indexOf(widget.parent.text.fontName);
   int _currentTool = 0;
@@ -136,7 +140,8 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
     return ColoredBox(
       color: theme.colorScheme.surface,
       child: LayoutBuilder(builder: (context, constraints) {
-        final isHorizontal = constraints.maxWidth > constraints.maxHeight;
+        // From the screen, not the space left above the keyboard, which can be wider than tall on a phone held upright.
+        final isHorizontal = MediaQuery.orientationOf(context) == Orientation.landscape;
         final fontSize = widget.parent.text.fontSize * (FontsRegistry.sizeMultiplier(widget.parent.text.fontName) ?? 1);
         // Same padding as the text layer
         final backgroundPadding = fontSize * 0.25;
@@ -311,16 +316,21 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AnimatedSize(
-                duration: motion(context),
-                alignment: Alignment.topCenter,
-                child: switch (_currentTool) {
-                  0 => _buildFonts(context),
-                  1 => _buildSize(),
-                  2 => _buildColors(colors, widget.parent.text.textColor, _setTextColor),
-                  3 => _buildOutline(context),
-                  _ => _buildBackground(),
-                },
+              // Scroll instead of covering the preview or overflowing, while the tools stay in reach.
+              Flexible(
+                child: SingleChildScrollView(
+                  child: AnimatedSize(
+                    duration: motion(context),
+                    alignment: Alignment.topCenter,
+                    child: switch (_currentTool) {
+                      0 => _buildFonts(context),
+                      1 => _buildSize(),
+                      2 => _buildColors(colors, widget.parent.text.textColor, _setTextColor),
+                      3 => _buildOutline(context),
+                      _ => _buildBackground(),
+                    },
+                  ),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
@@ -354,16 +364,36 @@ class _TextEditingDialogState extends State<TextEditingDialog> {
             : SafeArea(
                 top: false,
                 child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  header,
-                  Expanded(child: preview),
-                  // Scrolls instead of overflowing with large text above a keyboard.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: constraints.maxHeight * .6),
-                    child: SingleChildScrollView(child: Center(child: toolbar)),
-                  ),
-                ],
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header,
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, body) {
+                          final scaled = MediaQuery.textScalerOf(context).scale(16);
+                          // The icons and names of the tools, and a row of their options, come before the preview.
+                          final tools = 64 + scaled;
+                          final maxHeight = math.max(
+                            math.min(body.maxHeight, tools + 60),
+                            body.maxHeight - _minPreview,
+                          );
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: preview),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(maxHeight: maxHeight),
+                                // All of it scrolls when not even the tools fit.
+                                child: body.maxHeight < tools
+                                    ? SingleChildScrollView(child: Center(child: toolbar))
+                                    : Center(heightFactor: 1, child: toolbar),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               );
       }),
