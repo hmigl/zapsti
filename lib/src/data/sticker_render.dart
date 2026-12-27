@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:stickers/src/video/common.dart';
+import 'package:stickers/src/widgets/cutout.dart';
 import 'package:whatsapp_stickers_plus/whatsapp_stickers.dart';
 
 /// Side length of a sticker in pixels.
@@ -14,8 +15,14 @@ const _methodChannel = MethodChannel('de.loicezt.stickers/methods');
 
 /// Renders the editor layers in [layers] at sticker resolution, over [background] if given.
 ///
+/// Only the parts of the background inside of [cutout] are drawn, unless it's empty.
+///
 /// The layers are captured from the editor canvas itself, so the sticker matches what the user sees.
-Future<ui.Image> renderSticker(RenderRepaintBoundary layers, {File? background}) async {
+Future<ui.Image> renderSticker(
+  RenderRepaintBoundary layers, {
+  File? background,
+  List<CutoutOutline> cutout = const [],
+}) async {
   final canvasSize = layers.size.width;
   final scale = stickerSize / canvasSize;
   final overlay = await layers.toImage(pixelRatio: scale);
@@ -27,12 +34,18 @@ Future<ui.Image> renderSticker(RenderRepaintBoundary layers, {File? background})
       try {
         // The editor shows the background at its own size, shrunk to fit the canvas, in the top left corner.
         final fit = min(1.0, canvasSize / max(image.width, image.height)) * scale;
+        const bounds = Rect.fromLTWH(0, 0, stickerSize * 1.0, stickerSize * 1.0);
+        if (cutout.isNotEmpty) canvas.saveLayer(bounds, Paint());
         paintImage(
           canvas: canvas,
           rect: Rect.fromLTWH(0, 0, image.width * fit, image.height * fit),
           image: image,
           filterQuality: FilterQuality.medium,
         );
+        if (cutout.isNotEmpty) {
+          paintCutoutMask(canvas, bounds, cutout);
+          canvas.restore();
+        }
       } finally {
         image.dispose();
       }

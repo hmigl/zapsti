@@ -279,5 +279,10 @@
   "colorBrown": "Marron",
   "colorBlueGrey": "Gris-bleu",
   "colorWhite": "Blanc",
-  "colorBlack": "Noir"
+  "colorBlack": "Noir",
+  "cutoutTool": "Détourer",
+  "cutoutHint": "Entourez ce que vous voulez garder. Zoomez avec deux doigts.",
+  "showCutOff": "Afficher les parties retirées",
+  "startOver": "Recommencer",
+  "discardCutout": "Abandonner les modifications du détourage ?"
 }
