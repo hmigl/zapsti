@@ -55,7 +55,7 @@ void main() {
 
   tearDown(() => root.deleteSync(recursive: true));
 
-  Future<void> open(WidgetTester tester, Locale locale) async {
+  Future<StickerPack> open(WidgetTester tester, Locale locale, {int stickers = 1, int index = 0}) async {
     final background = File("$packsDir/background.png");
     await tester.runAsync(() async {
       final recorder = ui.PictureRecorder();
@@ -65,7 +65,7 @@ void main() {
       background.writeAsBytesSync(Uint8List.sublistView(data!));
     });
     final pack = StickerPack("A very long name of a pack that doesn't fit", "a", "a", [
-      Sticker(background.path, ["x", "y", "z"], null),
+      for (var i = 0; i < stickers; i++) Sticker(background.path, ["x", "y", "z"], null),
     ], "1", false);
     await tester.pumpWidget(
       MaterialApp(
@@ -74,10 +74,11 @@ void main() {
         locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: EditPage(pack, 0, StickerMediaType.picture, mediaPath: background.path),
+        home: EditPage(pack, index, StickerMediaType.picture, mediaPath: background.path),
       ),
     );
     await tester.pump(const Duration(seconds: 1));
+    return pack;
   }
 
   for (final scale in [1.0, 2.0]) {
@@ -141,6 +142,36 @@ void main() {
       }
     });
   }
+
+  testWidgets("a copy can't be saved in a full pack", (tester) async {
+    await open(tester, const Locale("en"), stickers: 29);
+    expect(find.text("Save copy"), findsOneWidget);
+    expect(find.text("Save"), findsOneWidget);
+
+    await open(tester, const Locale("en"), stickers: 30);
+    expect(find.text("Save copy"), findsNothing);
+    expect(find.text("Save"), findsOneWidget);
+  });
+
+  testWidgets("the icon of a pack over the limit isn't mistaken for its 31st sticker", (tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel("de.loicezt.stickers/methods"),
+      (call) async => call.method == "encodeWebp" ? Uint8List(1) : null,
+    );
+    await open(tester, const Locale("en"), stickers: 31, index: 30);
+    expect(find.text("Edit sticker"), findsOneWidget);
+
+    final pack = await open(tester, const Locale("en"), stickers: 31, index: trayIndex);
+    expect(find.text("Edit sticker"), findsNothing);
+    await tester.tap(find.text("Save"));
+    for (var i = 0; i < 100 && pack.imageDataVersion == "1"; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(pack.trayIcon, "${pack.directory}/tray.webp");
+    expect(File(pack.trayIcon!).existsSync(), isTrue);
+    expect(pack.stickers, hasLength(31));
+  });
 
   testWidgets("the text screen reaches the edges and remembers what was chosen", (tester) async {
     tester.view.devicePixelRatio = 1;
