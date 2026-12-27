@@ -10,6 +10,7 @@ import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_encoding.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/data/sticker_previews.dart';
+import 'package:stickers/src/data/sticker_render.dart';
 import 'package:stickers/src/data/storage.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
@@ -840,12 +841,7 @@ Future<Uint8List> _cropSticker(
   }
 
   if (lossless) return merge(const OutputFormat.png());
-  late Uint8List data;
-  for (final quality in const [50, 30, 10]) {
-    data = await merge(OutputFormat.webp_lossy(quality));
-    if (data.lengthInBytes <= WhatsappStickerLimits.maxStaticStickerKb * 1024) break;
-  }
-  return data;
+  return encodeToFit((quality) => merge(OutputFormat.webp_lossy(quality)));
 }
 
 /// Adds the sticker [data] to [pack], or replaces the sticker at index
