@@ -434,7 +434,8 @@ class _EditPageState extends State<EditPage> {
                       child: RepaintBoundary(
                         key: _layersKey,
                         child: Stack(
-                          children: _layers.map((e) => Positioned.fill(child: e)).toList(),
+                          // With keys, so that each text keeps its own state when a layer below it is removed.
+                          children: _layers.map((e) => Positioned.fill(key: ObjectKey(e), child: e)).toList(),
                         ),
                       ),
                     ),
