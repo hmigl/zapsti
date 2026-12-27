@@ -62,14 +62,34 @@ Future<Uint8List> encodeWebp(ui.Image image, WebPConfig config) async {
   return data!;
 }
 
-/// Encodes [image] as a static sticker, lowering the quality until it fits WhatsApp's size limit.
-Future<Uint8List> encodeStaticSticker(ui.Image image) async {
-  late Uint8List data;
-  for (var quality = 80.0; quality >= 20; quality -= 15) {
-    data = await encodeWebp(image, WebPConfig(quality: quality));
-    if (data.lengthInBytes <= WhatsappStickerLimits.maxStaticStickerKb * 1024) break;
+/// Encodes [image] as a static sticker, with the best quality that fits WhatsApp's size limit.
+Future<Uint8List> encodeStaticSticker(ui.Image image) =>
+    encodeToFit((quality) => encodeWebp(image, WebPConfig(quality: quality.toDouble())));
+
+/// Finds the best quality, from 1 to 100, with which what [encode] returns fits WhatsApp's size limit for static
+/// stickers.
+///
+/// Settles for one that uses at least 90% of the limit, as looking further takes time without a visible difference. If
+/// not even the lowest quality fits, its result is returned anyway, and explained when the pack is sent to WhatsApp.
+Future<Uint8List> encodeToFit(Future<Uint8List> Function(int quality) encode) async {
+  const limit = WhatsappStickerLimits.maxStaticStickerKb * 1024;
+  var data = await encode(100);
+  if (data.lengthInBytes <= limit) return data;
+  Uint8List? best;
+  var fits = 0;
+  var tooHigh = 100;
+  // Most photos that don't fit at 100 do at 90 or a bit more.
+  for (var quality = 90; tooHigh - fits > 1; quality = (fits + tooHigh) ~/ 2) {
+    data = await encode(quality);
+    if (data.lengthInBytes > limit) {
+      tooHigh = quality;
+      continue;
+    }
+    best = data;
+    fits = quality;
+    if (data.lengthInBytes >= limit * .9) break;
   }
-  return data;
+  return best ?? data;
 }
 
 Future<ui.Image> _decode(File file) async {
