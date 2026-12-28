@@ -236,63 +236,71 @@ class _CutoutPageState extends State<CutoutPage> {
   }
 
   Widget _buildControls(AppLocalizations l10n) {
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-            child: Text(
-              _removes
-                  ? l10n.cutoutRemoveHint
-                  : _cut.restores
-                  ? l10n.cutoutRestoreHint
-                  : l10n.cutoutHint,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: Space.sm,
-              runSpacing: Space.sm,
+    // The button stays in view when the rest doesn't fit.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                FilledButton.tonalIcon(
-                  onPressed: _isFindingSubject ? null : _removeBackground,
-                  icon: const Icon(Icons.auto_fix_high),
-                  label: Text(l10n.removeBackground, textAlign: TextAlign.center),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+                  child: Text(
+                    _removes
+                        ? l10n.cutoutRemoveHint
+                        : _cut.restores
+                        ? l10n.cutoutRestoreHint
+                        : l10n.cutoutHint,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(value: false, label: Text(l10n.cutoutKeep)),
-                    ButtonSegment(value: true, label: Text(l10n.cutoutRemove)),
-                  ],
-                  selected: {_removes},
-                  onSelectionChanged: _isFindingSubject ? null : (value) => setState(() => _removes = value.single),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: Space.sm,
+                    runSpacing: Space.sm,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: _isFindingSubject ? null : _removeBackground,
+                        icon: const Icon(Icons.auto_fix_high),
+                        label: Text(l10n.removeBackground, textAlign: TextAlign.center),
+                      ),
+                      SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(value: false, label: Text(l10n.cutoutKeep)),
+                          ButtonSegment(value: true, label: Text(l10n.cutoutRemove)),
+                        ],
+                        selected: {_removes},
+                        onSelectionChanged: _isFindingSubject ? null : (value) => setState(() => _removes = value.single),
+                      ),
+                    ],
+                  ),
+                ),
+                SwitchListTile(
+                  title: Text(l10n.showCutOff),
+                  value: _showsRemoved,
+                  onChanged: _cut.isEmpty ? null : (value) => setState(() => _showsRemoved = value),
                 ),
               ],
             ),
           ),
-          SwitchListTile(
-            title: Text(l10n.showCutOff),
-            value: _showsRemoved,
-            onChanged: _cut.isEmpty ? null : (value) => setState(() => _showsRemoved = value),
-          ),
-          BottomActions(
-            children: [
-              FilledButton(
-                // Popping with a result isn't stopped by the PopScope.
-                onPressed: _isFindingSubject ? null : () => Navigator.of(context).pop(_cut),
-                child: Text(l10n.done, textAlign: TextAlign.center),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+        BottomActions(
+          children: [
+            FilledButton(
+              // Popping with a result isn't stopped by the PopScope.
+              onPressed: _isFindingSubject ? null : () => Navigator.of(context).pop(_cut),
+              child: Text(l10n.done, textAlign: TextAlign.center),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

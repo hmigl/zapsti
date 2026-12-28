@@ -85,6 +85,14 @@ class SubjectMask {
   /// Whether too little stands out to be a subject.
   bool get isEmpty => alphas.where((alpha) => alpha > 127).length < alphas.length / 1000;
 
+  /// With the least and most certain pixels as 0 and 255, so that the subject isn't see-through nor the background left
+  /// as a haze. Only makes sense with a subject.
+  SubjectMask normalized() {
+    final low = alphas.reduce(min), range = alphas.reduce(max) - low;
+    if (range == 0) return this;
+    return SubjectMask(Uint8List.fromList([for (final alpha in alphas) ((alpha - low) * 255 / range).round()]));
+  }
+
   /// Null until it's [load]ed.
   ui.Image? get image => _image;
   ui.Image? _image;
@@ -109,7 +117,31 @@ class SubjectMask {
   /// Compressed, as most of it is either 0 or 255.
   String toJson() => _json;
 
-  static SubjectMask fromJson(String json) => SubjectMask(Uint8List.fromList(zlib.decode(base64Decode(json))));
+  static SubjectMask fromJson(String json) {
+    final alphas = BytesBuilder(copy: false);
+    // In chunks, as imported data could decompress into more than fits in memory.
+    zlib.decoder.startChunkedConversion(_LimitedSink(alphas, side * side))
+      ..add(base64Decode(json))
+      ..close();
+    return SubjectMask(alphas.takeBytes());
+  }
+}
+
+/// Adds to [builder], and throws once it has more than [limit] bytes.
+class _LimitedSink implements Sink<List<int>> {
+  const _LimitedSink(this.builder, this.limit);
+
+  final BytesBuilder builder;
+  final int limit;
+
+  @override
+  void add(List<int> data) {
+    if (builder.length + data.length > limit) throw const FormatException("The mask is too large");
+    builder.add(data);
+  }
+
+  @override
+  void close() {}
 }
 
 /// What is kept of a photo.

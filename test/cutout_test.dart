@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -446,6 +445,48 @@ void main() {
     await save(tester, "Save");
     expect([alphaAt(100, 128), alphaAt(150, 128), alphaAt(100, 300)], [255, 0, 0]);
   });
+
+  test("masks that aren't a valid size are rejected without decompressing all of it", () {
+    String compressed(int length) => base64Encode(zlib.encode(Uint8List(length)));
+    expect(SubjectMask.fromJson(SubjectMask(leftHalf()).toJson()).alphas, leftHalf());
+    expect(() => SubjectMask.fromJson(compressed(100)), throwsFormatException);
+    expect(
+      () => SubjectMask.fromJson(compressed(200000000)),
+      throwsA(isA<FormatException>().having((e) => e.message, "message", contains("too large"))),
+    );
+  });
+
+  testWidgets("an uncertain subject isn't see-through, and transparent photos aren't black", (tester) async {
+    Uint8List? sent;
+    findSubject = (rgba) async {
+      sent = rgba;
+      return Uint8List.fromList([for (final alpha in leftHalf()) alpha == 0 ? 25 : 150]);
+    };
+    final file = File("$packsDir/transparent.png");
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(const Rect.fromLTWH(0, 0, 256, 512), Paint());
+      final image = await recorder.endRecording().toImage(512, 512);
+      file.writeAsBytesSync(Uint8List.sublistView((await image.toByteData(format: ui.ImageByteFormat.png))!));
+    });
+    await open(tester, StickerPack("a", "a", "a", [], "1", false), mediaPath: file.path);
+    await openCutout(tester);
+    await removeBackground(tester);
+    expect(sent!.sublist(0, 4), [0, 0, 0, 255]);
+    expect(sent!.sublist(319 * 4, 320 * 4), [128, 128, 128, 255]);
+    expect(cut(tester).subject!.alphas, leftHalf());
+  });
+
+  for (final screen in const [Size(640, 320), Size(360, 640), Size(320, 640)]) {
+    testWidgets("Done is in view on a screen of $screen", (tester) async {
+      tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 48);
+      await open(tester, StickerPack("a", "a", "a", [], "1", false),
+          mediaPath: (await photo(tester)).path, screen: screen);
+      await openCutout(tester);
+      expect(tester.getRect(find.widgetWithText(FilledButton, "Done")).bottom, lessThanOrEqualTo(screen.height - 48));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets("explains why the background wasn't removed", (tester) async {
     await open(tester, StickerPack("a", "a", "a", [], "1", false), mediaPath: (await photo(tester)).path);

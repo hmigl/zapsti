@@ -19,7 +19,7 @@ Future<SubjectMask?> findSubject(File photo) async {
   try {
     final image = (await codec.getNextFrame()).image;
     try {
-      pixels = await image.toByteData();
+      pixels = await _toPixels(image);
     } finally {
       image.dispose();
     }
@@ -28,5 +28,24 @@ Future<SubjectMask?> findSubject(File photo) async {
   }
   final mask = await _methodChannel.invokeMethod<Uint8List>('findSubject', Uint8List.sublistView(pixels!));
   final subject = SubjectMask(mask!);
-  return subject.isEmpty ? null : subject;
+  return subject.isEmpty ? null : subject.normalized();
+}
+
+/// The RGBA pixels of [image], with gray where it's transparent, as a dark subject would be lost on black.
+Future<ByteData?> _toPixels(ui.Image image) async {
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder)
+    ..drawColor(const ui.Color(0xFF808080), ui.BlendMode.src)
+    ..drawImage(image, ui.Offset.zero, ui.Paint());
+  final picture = recorder.endRecording();
+  try {
+    final opaque = await picture.toImage(image.width, image.height);
+    try {
+      return await opaque.toByteData();
+    } finally {
+      opaque.dispose();
+    }
+  } finally {
+    picture.dispose();
+  }
 }
