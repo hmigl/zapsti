@@ -4,7 +4,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/checker_painter.dart';
+import 'package:stickers/src/data/background_remover.dart';
 import 'package:stickers/src/dialogs/confirm_leave_dialog.dart';
+import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/pages/default_page.dart';
 import 'package:stickers/src/theme/app_theme.dart';
 import 'package:stickers/src/theme/palette.dart';
@@ -12,14 +14,14 @@ import 'package:stickers/src/widgets/back_gesture_exclusion.dart';
 import 'package:stickers/src/widgets/bottom_actions.dart';
 import 'package:stickers/src/widgets/cutout.dart';
 
-/// Lets the user draw around the areas of a photo to keep.
+/// Lets the user cut a photo by removing its background, and by drawing around the areas to keep or remove.
 ///
-/// Pops with the outlines, or null if they should stay as they were.
+/// Pops with the cut, or null if it should stay as it was.
 class CutoutPage extends StatefulWidget {
-  const CutoutPage({super.key, required this.image, required this.outlines, this.canvasSide = 512});
+  const CutoutPage({super.key, required this.image, required this.cut, this.canvasSide = 512});
 
   final File image;
-  final List<CutoutOutline> outlines;
+  final PhotoCut cut;
 
   /// Size of the canvas of the editor, in which small photos don't fill the sticker.
   final double canvasSide;
@@ -39,13 +41,21 @@ class _CutoutPageState extends State<CutoutPage> {
   /// How thick an outline must be on the screen.
   static const _minThickness = 8.0;
 
-  /// The outlines after each change, starting with how they could have been drawn.
-  late final List<List<CutoutOutline>> _history = [
-    for (var i = 0; i <= widget.outlines.length; i++) widget.outlines.sublist(0, i),
+  /// The cut after each change, starting with how it could have been made.
+  late final List<PhotoCut> _history = [
+    if (widget.cut.subject != null) PhotoCut.none,
+    for (var i = 0; i < widget.cut.outlines.length; i++)
+      PhotoCut(subject: widget.cut.subject, outlines: widget.cut.outlines.sublist(0, i)),
+    widget.cut,
   ];
   late int _current = _history.length - 1;
 
-  List<CutoutOutline> get _outlines => _history[_current];
+  PhotoCut get _cut => _history[_current];
+
+  /// Whether what is drawn around gets removed.
+  bool _removes = false;
+
+  bool _isFindingSubject = false;
 
   bool _showsRemoved = false;
 
@@ -72,9 +82,7 @@ class _CutoutPageState extends State<CutoutPage> {
 
   Offset _toSticker(Offset position) => (position - _origin) / _scale;
 
-  bool get _hasChanges =>
-      _outlines.length != widget.outlines.length ||
-      [for (final (i, outline) in _outlines.indexed) identical(outline, widget.outlines[i])].contains(false);
+  bool get _hasChanges => !_cut.isSameAs(widget.cut);
 
   @override
   void dispose() {
@@ -82,12 +90,33 @@ class _CutoutPageState extends State<CutoutPage> {
     super.dispose();
   }
 
-  void _add(List<CutoutOutline> outlines) {
+  void _add(PhotoCut cut) {
     setState(() {
       _history.removeRange(_current + 1, _history.length);
-      _history.add(outlines);
+      _history.add(cut);
       _current++;
     });
+  }
+
+  Future<void> _removeBackground() async {
+    final l10n = AppLocalizations.of(context)!;
+    setState(() => _isFindingSubject = true);
+    Widget? problem;
+    try {
+      final subject = await findSubject(widget.image);
+      if (!mounted) return;
+      if (subject == null) {
+        problem = ErrorDialog(title: l10n.noSubjectFound, message: l10n.noSubjectFoundMsg);
+      } else {
+        _add(PhotoCut(subject: subject));
+      }
+    } catch (e) {
+      debugPrint("Couldn't remove the background: $e");
+      problem = ErrorDialog(title: l10n.couldntRemoveBackground, message: l10n.errorMessage + e.toString());
+    } finally {
+      if (mounted) setState(() => _isFindingSubject = false);
+    }
+    if (problem != null && mounted) await showDialog<void>(context: context, builder: (_) => problem!);
   }
 
   void _onPointerDown(PointerDownEvent event) {
@@ -135,11 +164,11 @@ class _CutoutPageState extends State<CutoutPage> {
 
   void _onPointerUp(PointerEvent event) {
     if (_pointers.remove(event.pointer) == null || _pointers.isNotEmpty) return;
-    final outline = CutoutOutline(_drawn.value);
+    final outline = CutoutOutline(_drawn.value, removes: _removes);
     final isComplete = !_isMoving && event is PointerUpEvent && outline.enclosesArea(_minThickness / _scale);
     _isMoving = false;
     setState(() => _drawn.value = const []);
-    if (isComplete) _add([..._outlines, outline]);
+    if (isComplete) _add(_cut.add(outline));
   }
 
   Future<void> _onPop(bool didPop) async {
@@ -154,7 +183,7 @@ class _CutoutPageState extends State<CutoutPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return PopScope<List<CutoutOutline>>(
+    return PopScope<PhotoCut>(
       canPop: !_hasChanges,
       onPopInvokedWithResult: (didPop, _) => _onPop(didPop),
       child: DefaultActivity(
@@ -165,17 +194,19 @@ class _CutoutPageState extends State<CutoutPage> {
           actions: [
             IconButton(
               tooltip: l10n.undo,
-              onPressed: _current == 0 ? null : () => setState(() => _current--),
+              onPressed: _isFindingSubject || _current == 0 ? null : () => setState(() => _current--),
               icon: const Icon(Icons.undo),
             ),
             IconButton(
               tooltip: l10n.redo,
-              onPressed: _current == _history.length - 1 ? null : () => setState(() => _current++),
+              onPressed: _isFindingSubject || _current == _history.length - 1
+                  ? null
+                  : () => setState(() => _current++),
               icon: const Icon(Icons.redo),
             ),
             IconButton(
               tooltip: l10n.startOver,
-              onPressed: _outlines.isEmpty ? null : () => _add(const []),
+              onPressed: _isFindingSubject || _cut.isEmpty ? null : () => _add(PhotoCut.none),
               icon: const Icon(Icons.delete_outline),
             ),
           ],
@@ -211,18 +242,51 @@ class _CutoutPageState extends State<CutoutPage> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-            child: Text(l10n.cutoutHint, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+            child: Text(
+              _removes
+                  ? l10n.cutoutRemoveHint
+                  : _cut.restores
+                  ? l10n.cutoutRestoreHint
+                  : l10n.cutoutHint,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, 0),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _isFindingSubject ? null : _removeBackground,
+                  icon: const Icon(Icons.auto_fix_high),
+                  label: Text(l10n.removeBackground, textAlign: TextAlign.center),
+                ),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(value: false, label: Text(l10n.cutoutKeep)),
+                    ButtonSegment(value: true, label: Text(l10n.cutoutRemove)),
+                  ],
+                  selected: {_removes},
+                  onSelectionChanged: _isFindingSubject ? null : (value) => setState(() => _removes = value.single),
+                ),
+              ],
+            ),
           ),
           SwitchListTile(
             title: Text(l10n.showCutOff),
             value: _showsRemoved,
-            onChanged: _outlines.isEmpty ? null : (value) => setState(() => _showsRemoved = value),
+            onChanged: _cut.isEmpty ? null : (value) => setState(() => _showsRemoved = value),
           ),
           BottomActions(
             children: [
               FilledButton(
                 // Popping with a result isn't stopped by the PopScope.
-                onPressed: () => Navigator.of(context).pop(_outlines),
+                onPressed: _isFindingSubject ? null : () => Navigator.of(context).pop(_cut),
                 child: Text(l10n.done, textAlign: TextAlign.center),
               ),
             ],
@@ -233,27 +297,32 @@ class _CutoutPageState extends State<CutoutPage> {
   }
 
   Widget _buildCanvas(BuildContext context, BoxConstraints constraints) {
+    final l10n = AppLocalizations.of(context)!;
     if (_viewport != constraints.biggest) {
       _viewport = constraints.biggest;
       _center = _limited(_center);
     }
     final photo = _origin & Size.square(_side * _scale);
     final visible = photo.intersect(Offset.zero & _viewport);
-    // Placed like in the editor, which the outlines are applied to.
-    final image = SizedBox.square(
+    // Placed like in the editor, which the cut is applied to.
+    Widget placed(PhotoCut cut) => SizedBox.square(
       dimension: _side,
       child: FittedBox(
         child: SizedBox.square(
           dimension: widget.canvasSide,
           child: Align(
             alignment: Alignment.topLeft,
-            child: Image.file(widget.image, filterQuality: FilterQuality.medium),
+            child: Cutout(
+              cut: cut,
+              scale: widget.canvasSide / _side,
+              child: Image.file(widget.image, filterQuality: FilterQuality.medium),
+            ),
           ),
         ),
       ),
     );
     final isDrawing = _drawn.value.isNotEmpty;
-    return Listener(
+    final canvas = Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _onPointerDown,
       onPointerMove: _onPointerMove,
@@ -277,8 +346,9 @@ class _CutoutPageState extends State<CutoutPage> {
                     ..multiply(Matrix4.diagonal3Values(_scale, _scale, 1)),
                   child: Stack(
                     children: [
-                      if (_outlines.isNotEmpty && (_showsRemoved || isDrawing)) Opacity(opacity: .35, child: image),
-                      Cutout(outlines: _outlines, scale: 1, child: image),
+                      if (!_cut.isEmpty && (_showsRemoved || isDrawing))
+                        Opacity(opacity: .35, child: placed(PhotoCut.none)),
+                      placed(_cut),
                     ],
                   ),
                 ),
@@ -288,6 +358,16 @@ class _CutoutPageState extends State<CutoutPage> {
           ],
         ),
       ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AbsorbPointer(absorbing: _isFindingSubject, child: canvas),
+        if (_isFindingSubject) ...[
+          ColoredBox(color: Theme.of(context).colorScheme.surface.withAlpha(160)),
+          Center(child: CircularProgressIndicator(semanticsLabel: l10n.removingBackground)),
+        ],
+      ],
     );
   }
 }

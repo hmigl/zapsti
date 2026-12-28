@@ -31,6 +31,7 @@ void main() async {
       'SIL Open Font License\n\n$license',
     );
     yield LicenseEntryWithLineBreaks(['Geist'], await rootBundle.loadString('assets/fonts/Geist-OFL.txt'));
+    yield LicenseEntryWithLineBreaks(['U²-Net', 'LiteRT'], await rootBundle.loadString('assets/licenses/U2Net.txt'));
   });
 
   tasks.add(StickerPreviews.load());

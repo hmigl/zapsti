@@ -1,16 +1,24 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-/// An area of a photo to keep, drawn by hand, in the coordinates of the 512x512 sticker.
+/// An area of a photo to keep or remove, drawn by hand, in the coordinates of the 512x512 sticker.
 ///
 /// The last point is joined to the first one.
 @immutable
 class CutoutOutline {
-  CutoutOutline(Iterable<Offset> points) : points = List.unmodifiable(points);
+  CutoutOutline(Iterable<Offset> points, {this.removes = false}) : points = List.unmodifiable(points);
 
   final List<Offset> points;
+
+  /// Whether the area is removed instead of kept.
+  final bool removes;
 
   /// A smooth line along the [points], without the corners that come from the finger only being tracked now and then.
   late final Path path = _smoothPath();
@@ -46,72 +54,188 @@ class CutoutOutline {
     return right - left >= minThickness;
   }
 
-  /// As x and y of each point in turn. A tenth of a pixel is more than enough.
-  List<double> toJson() => [
+  /// As x and y of each point in turn, after "remove" if it [removes]. A tenth of a pixel is more than enough.
+  List<Object> toJson() => [
+    if (removes) _remove,
     for (final point in points) ...[(point.dx * 10).round() / 10, (point.dy * 10).round() / 10],
   ];
 
-  static CutoutOutline fromJson(List<dynamic> json) => CutoutOutline([
-    for (var i = 0; i + 1 < json.length; i += 2) Offset((json[i] as num).toDouble(), (json[i + 1] as num).toDouble()),
-  ]);
+  static const _remove = "remove";
+
+  static CutoutOutline fromJson(List<dynamic> json) {
+    final removes = json.firstOrNull == _remove;
+    return CutoutOutline([
+      for (var i = removes ? 1 : 0; i + 1 < json.length; i += 2)
+        Offset((json[i] as num).toDouble(), (json[i + 1] as num).toDouble()),
+    ], removes: removes);
+  }
+}
+
+/// Where the main subject of a photo is, as found automatically. It covers the whole photo, stretched into a square.
+class SubjectMask {
+  /// Takes how much each pixel belongs to the subject, from 0 to 255.
+  SubjectMask(this.alphas) {
+    if (alphas.length != side * side) throw const FormatException("Unexpected size of the mask");
+  }
+
+  static const side = 320;
+
+  final Uint8List alphas;
+
+  /// Whether too little stands out to be a subject.
+  bool get isEmpty => alphas.where((alpha) => alpha > 127).length < alphas.length / 1000;
+
+  /// Null until it's [load]ed.
+  ui.Image? get image => _image;
+  ui.Image? _image;
+
+  late final Future<void> _loading = _load();
+
+  Future<void> load() => _loading;
+
+  Future<void> _load() async {
+    final pixels = Uint8List(alphas.length * 4);
+    for (final (i, alpha) in alphas.indexed) {
+      // White, premultiplied.
+      pixels.fillRange(i * 4, i * 4 + 4, alpha);
+    }
+    final image = Completer<ui.Image>();
+    ui.decodeImageFromPixels(pixels, side, side, ui.PixelFormat.rgba8888, image.complete);
+    _image = await image.future;
+  }
+
+  late final String _json = base64Encode(zlib.encode(alphas));
+
+  /// Compressed, as most of it is either 0 or 255.
+  String toJson() => _json;
+
+  static SubjectMask fromJson(String json) => SubjectMask(Uint8List.fromList(zlib.decode(base64Decode(json))));
+}
+
+/// What is kept of a photo.
+@immutable
+class PhotoCut {
+  const PhotoCut({this.subject, this.outlines = const []});
+
+  /// Keeps the whole photo.
+  static const none = PhotoCut();
+
+  /// What was found automatically, which the [outlines] change.
+  final SubjectMask? subject;
+
+  /// Each one applies on top of those before.
+  final List<CutoutOutline> outlines;
+
+  bool get isEmpty => subject == null && outlines.isEmpty;
+
+  /// Whether an outline to keep brings a part back, rather than choosing what is left of the whole photo.
+  bool get restores => subject != null || (outlines.firstOrNull?.removes ?? false);
+
+  PhotoCut add(CutoutOutline outline) => PhotoCut(subject: subject, outlines: [...outlines, outline]);
+
+  bool isSameAs(PhotoCut other) =>
+      identical(subject, other.subject) &&
+      outlines.length == other.outlines.length &&
+      outlines.indexed.every((entry) => identical(entry.$2, other.outlines[entry.$1]));
+
+  /// The entries for the editor data.
+  Map<String, dynamic> toJson() => {
+    if (subject case final subject?) 'subject': subject.toJson(),
+    if (outlines.isNotEmpty) 'cutout': outlines.map((outline) => outline.toJson()).toList(),
+  };
+
+  static PhotoCut fromJson(Map<String, dynamic> json) => PhotoCut(
+    subject: switch (json['subject']) {
+      final String subject => SubjectMask.fromJson(subject),
+      _ => null,
+    },
+    outlines: [for (final outline in json['cutout'] as List? ?? []) CutoutOutline.fromJson(outline)],
+  );
 }
 
 /// Blurs the cut a bit, so that it blends in with what is behind the sticker.
 const _edgeSoftness = 1.0;
 
-/// Makes what was drawn in [bounds] since the last [Canvas.saveLayer] transparent outside of [outlines].
+/// Makes what was drawn in [photo] since the last [Canvas.saveLayer] transparent where [cut] removes it.
 ///
-/// The canvas must use the coordinates of the sticker.
-void paintCutoutMask(Canvas canvas, Rect bounds, List<CutoutOutline> outlines) {
-  canvas.saveLayer(bounds, Paint()..blendMode = BlendMode.dstIn);
-  final paint = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, _edgeSoftness);
-  for (final outline in outlines) {
-    canvas.drawPath(outline.path, paint);
+/// The canvas must use the coordinates of the sticker, and the subject be loaded.
+void paintCutoutMask(Canvas canvas, Rect photo, PhotoCut cut) {
+  canvas.saveLayer(photo, Paint()..blendMode = BlendMode.dstIn);
+  if (cut.subject case final subject?) {
+    if (subject.image case final image?) {
+      canvas.drawImageRect(
+        image,
+        Offset.zero & const Size.square(SubjectMask.side * 1.0),
+        photo,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    }
+  } else if (cut.restores) {
+    canvas.drawColor(const Color(0xFFFFFFFF), BlendMode.src);
+  }
+  for (final outline in cut.outlines) {
+    canvas.drawPath(
+      outline.path,
+      Paint()
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _edgeSoftness)
+        ..blendMode = outline.removes ? BlendMode.dstOut : BlendMode.srcOver,
+    );
   }
   canvas.restore();
 }
 
-/// Shows only the parts of [child] inside of [outlines], or all of it when there are none.
+/// Shows only what [cut] keeps of [child], which must be the photo itself.
 class Cutout extends SingleChildRenderObjectWidget {
-  const Cutout({super.key, required this.outlines, required this.scale, required Widget super.child});
+  const Cutout({super.key, required this.cut, required this.scale, required Widget super.child});
 
-  /// Must not be modified, but replaced.
-  final List<CutoutOutline> outlines;
+  final PhotoCut cut;
 
   /// Size of a pixel of the sticker.
   final double scale;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderCutout(outlines, scale);
+  RenderObject createRenderObject(BuildContext context) => _RenderCutout(cut, scale);
 
   @override
   void updateRenderObject(BuildContext context, covariant RenderObject renderObject) =>
-      (renderObject as _RenderCutout).update(outlines, scale);
+      (renderObject as _RenderCutout).update(cut, scale);
 }
 
 class _RenderCutout extends RenderProxyBox {
-  _RenderCutout(this._outlines, this._scale);
+  _RenderCutout(this._cut, this._scale) {
+    _loadSubject();
+  }
 
-  List<CutoutOutline> _outlines;
+  PhotoCut _cut;
   double _scale;
 
-  void update(List<CutoutOutline> outlines, double scale) {
-    if (identical(outlines, _outlines) && scale == _scale) return;
-    _outlines = outlines;
+  void update(PhotoCut cut, double scale) {
+    if (identical(cut, _cut) && scale == _scale) return;
+    _cut = cut;
     _scale = scale;
+    _loadSubject();
     markNeedsPaint();
+  }
+
+  /// Until then, the photo isn't shown.
+  void _loadSubject() {
+    final subject = _cut.subject;
+    if (subject == null || subject.image != null) return;
+    subject.load().then((_) {
+      if (attached) markNeedsPaint();
+    });
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (_outlines.isEmpty || size.isEmpty || _scale <= 0) return super.paint(context, offset);
+    if (_cut.isEmpty || size.isEmpty || _scale <= 0) return super.paint(context, offset);
     final canvas = context.canvas;
     canvas.saveLayer(offset & size, Paint());
     super.paint(context, offset);
     canvas.save();
     canvas.translate(offset.dx, offset.dy);
     canvas.scale(_scale);
-    paintCutoutMask(canvas, Offset.zero & size / _scale, _outlines);
+    paintCutoutMask(canvas, Offset.zero & size / _scale, _cut);
     canvas.restore();
     canvas.restore();
   }

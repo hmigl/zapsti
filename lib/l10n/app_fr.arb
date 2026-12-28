@@ -284,5 +284,14 @@
   "cutoutHint": "Entourez ce que vous voulez garder. Zoomez avec deux doigts.",
   "showCutOff": "Afficher les parties retirées",
   "startOver": "Recommencer",
-  "discardCutout": "Abandonner les modifications du détourage ?"
+  "discardCutout": "Abandonner les modifications du détourage ?",
+  "removeBackground": "Supprimer l'arrière-plan",
+  "removingBackground": "Suppression de l'arrière-plan…",
+  "noSubjectFound": "Aucun sujet trouvé",
+  "noSubjectFoundMsg": "Rien sur cette photo ne se détache de l'arrière-plan. Vous pouvez entourer ce que vous voulez garder.",
+  "couldntRemoveBackground": "Impossible de supprimer l'arrière-plan",
+  "cutoutKeep": "Garder",
+  "cutoutRemove": "Retirer",
+  "cutoutRemoveHint": "Entourez ce que vous voulez retirer. Zoomez avec deux doigts.",
+  "cutoutRestoreHint": "Entourez ce que vous voulez récupérer. Zoomez avec deux doigts."
 }

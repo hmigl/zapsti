@@ -284,5 +284,14 @@
   "cutoutHint": "Contorne o que você quer manter. Use dois dedos para dar zoom.",
   "showCutOff": "Mostrar o que foi cortado",
   "startOver": "Recomeçar",
-  "discardCutout": "Descartar as mudanças no recorte?"
+  "discardCutout": "Descartar as mudanças no recorte?",
+  "removeBackground": "Remover fundo",
+  "removingBackground": "Removendo o fundo…",
+  "noSubjectFound": "Nada para recortar",
+  "noSubjectFoundMsg": "Nada nesta foto se destaca do fundo. Você ainda pode contornar o que quer manter.",
+  "couldntRemoveBackground": "Não foi possível remover o fundo",
+  "cutoutKeep": "Manter",
+  "cutoutRemove": "Remover",
+  "cutoutRemoveHint": "Contorne o que você quer remover. Use dois dedos para dar zoom.",
+  "cutoutRestoreHint": "Contorne o que você quer trazer de volta. Use dois dedos para dar zoom."
 }
