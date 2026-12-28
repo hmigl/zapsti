@@ -15,13 +15,13 @@ const _methodChannel = MethodChannel('de.loicezt.stickers/methods');
 
 /// Renders the editor layers in [layers] at sticker resolution, over [background] if given.
 ///
-/// Only the parts of the background inside of [cutout] are drawn, unless it's empty.
+/// Only what [cutout] leaves of the background is drawn.
 ///
 /// The layers are captured from the editor canvas itself, so the sticker matches what the user sees.
 Future<ui.Image> renderSticker(
   RenderRepaintBoundary layers, {
   File? background,
-  List<CutoutOutline> cutout = const [],
+  PhotoCut cutout = PhotoCut.none,
 }) async {
   final canvasSize = layers.size.width;
   final scale = stickerSize / canvasSize;
@@ -30,20 +30,21 @@ Future<ui.Image> renderSticker(
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     if (background != null) {
+      await cutout.subject?.load();
       final image = await _decode(background);
       try {
         // The editor shows the background at its own size, shrunk to fit the canvas, in the top left corner.
         final fit = min(1.0, canvasSize / max(image.width, image.height)) * scale;
-        const bounds = Rect.fromLTWH(0, 0, stickerSize * 1.0, stickerSize * 1.0);
-        if (cutout.isNotEmpty) canvas.saveLayer(bounds, Paint());
+        final photo = Rect.fromLTWH(0, 0, image.width * fit, image.height * fit);
+        if (!cutout.isEmpty) canvas.saveLayer(photo, Paint());
         paintImage(
           canvas: canvas,
-          rect: Rect.fromLTWH(0, 0, image.width * fit, image.height * fit),
+          rect: photo,
           image: image,
           filterQuality: FilterQuality.medium,
         );
-        if (cutout.isNotEmpty) {
-          paintCutoutMask(canvas, bounds, cutout);
+        if (!cutout.isEmpty) {
+          paintCutoutMask(canvas, photo, cutout);
           canvas.restore();
         }
       } finally {

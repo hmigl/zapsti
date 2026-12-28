@@ -197,6 +197,22 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                 }
 
+                "findSubject" -> {
+                    val rgba = call.arguments as ByteArray
+                    scope.launch {
+                        try {
+                            result.success(withContext(Dispatchers.Default) {
+                                BackgroundRemover.findSubject(this@MainActivity, rgba)
+                            })
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            // Also errors, like running out of memory or missing the native library.
+                            result.error("FIND_SUBJECT_FAILED", e.toString(), null)
+                        }
+                    }
+                }
+
                 "createPreview" -> {
                     val args = call.arguments as Map<*, *>
                     val source = File(args["source"] as String)

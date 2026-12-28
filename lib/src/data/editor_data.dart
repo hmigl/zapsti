@@ -9,17 +9,17 @@ class EditorData {
   String background;
   List<EditorLayer> layers;
 
-  /// The areas of the background to keep, which is itself saved whole. Empty when nothing is cut.
-  List<CutoutOutline> cutout;
+  /// What is cut from the background, which is itself saved whole.
+  PhotoCut cutout;
 
-  EditorData({required this.background, required this.layers, this.cutout = const []});
+  EditorData({required this.background, required this.layers, this.cutout = PhotoCut.none});
 
   /// The background is stored relative to [packsDir].
   Map<String, dynamic> toJson() {
     return {
       'background': relativePath(background, packsDir),
       'layers': layers.map((layer) => layer.toJson()).toList(),
-      if (cutout.isNotEmpty) 'cutout': cutout.map((outline) => outline.toJson()).toList(),
+      ...cutout.toJson(),
     };
   }
 
@@ -27,7 +27,7 @@ class EditorData {
     return EditorData(
       background: resolvePath(map['background'] as String, packsDir),
       layers: (map['layers'] as List? ?? []).map((layer) => EditorLayer.fromJson(layer, rbKey)).toList(),
-      cutout: (map['cutout'] as List? ?? []).map((outline) => CutoutOutline.fromJson(outline)).toList(),
+      cutout: PhotoCut.fromJson(map),
     );
   }
 }

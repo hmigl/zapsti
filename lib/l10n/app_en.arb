@@ -426,5 +426,14 @@
   "cutoutHint": "Draw around what you want to keep. Use two fingers to zoom.",
   "showCutOff": "Show what is cut off",
   "startOver": "Start over",
-  "discardCutout": "Discard the changes to the cut?"
+  "discardCutout": "Discard the changes to the cut?",
+  "removeBackground": "Remove background",
+  "removingBackground": "Removing the background…",
+  "noSubjectFound": "No subject found",
+  "noSubjectFoundMsg": "Nothing in this photo stands out from the background. You can draw around what you want to keep instead.",
+  "couldntRemoveBackground": "Couldn't remove the background",
+  "cutoutKeep": "Keep",
+  "cutoutRemove": "Remove",
+  "cutoutRemoveHint": "Draw around what you want to remove. Use two fingers to zoom.",
+  "cutoutRestoreHint": "Draw around what you want to bring back. Use two fingers to zoom."
 }

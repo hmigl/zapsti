@@ -110,8 +110,8 @@ class _EditPageState extends State<EditPage> {
   String? _initialEdits;
   final List<EditorLayer> _layers = [];
 
-  /// The areas of the photo to keep. Empty when nothing is cut.
-  List<CutoutOutline> _cutout = const [];
+  /// What is cut from the photo.
+  PhotoCut _cutout = PhotoCut.none;
 
   Iterable<EditorText> get _texts => _layers.whereType<TextLayer>().map((layer) => layer.text);
 
@@ -426,7 +426,7 @@ class _EditPageState extends State<EditPage> {
                     if (_isWebpVideo)
                       StickerView(path: _source.path, playback: _playback)
                     else if (widget.mediaType == StickerMediaType.picture)
-                      Cutout(outlines: _cutout, scale: scaleFactor, child: Image.file(_source))
+                      Cutout(cut: _cutout, scale: scaleFactor, child: Image.file(_source))
                     else if (_controller != null && _controller!.value.isInitialized)
                       Center(
                         child: AspectRatio(
@@ -770,10 +770,10 @@ class _EditPageState extends State<EditPage> {
 
   Future<void> _cutOut() async {
     _playback.stop();
-    final outlines = await Navigator.of(context).push<List<CutoutOutline>>(
-      MaterialPageRoute(builder: (_) => CutoutPage(image: _source, outlines: _cutout, canvasSide: scaleFactor * 512)),
+    final cut = await Navigator.of(context).push<PhotoCut>(
+      MaterialPageRoute(builder: (_) => CutoutPage(image: _source, cut: _cutout, canvasSide: scaleFactor * 512)),
     );
-    if (outlines != null && mounted) setState(() => _cutout = outlines);
+    if (cut != null && mounted) setState(() => _cutout = cut);
   }
 
   void _addText() {

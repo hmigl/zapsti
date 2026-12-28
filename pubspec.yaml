@@ -83,6 +83,7 @@ flutter:
   assets:
     - assets/fonts/OFL.txt
     - assets/fonts/Geist-OFL.txt
+    - assets/licenses/U2Net.txt
   fonts:
     - family: Geist
       fonts:

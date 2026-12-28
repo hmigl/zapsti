@@ -284,5 +284,14 @@
   "cutoutHint": "Umrande, was du behalten möchtest. Zoome mit zwei Fingern.",
   "showCutOff": "Entferntes anzeigen",
   "startOver": "Von vorn beginnen",
-  "discardCutout": "Änderungen am Ausschnitt verwerfen?"
+  "discardCutout": "Änderungen am Ausschnitt verwerfen?",
+  "removeBackground": "Hintergrund entfernen",
+  "removingBackground": "Hintergrund wird entfernt…",
+  "noSubjectFound": "Kein Motiv gefunden",
+  "noSubjectFoundMsg": "Nichts auf diesem Foto hebt sich vom Hintergrund ab. Du kannst stattdessen umranden, was du behalten möchtest.",
+  "couldntRemoveBackground": "Hintergrund konnte nicht entfernt werden",
+  "cutoutKeep": "Behalten",
+  "cutoutRemove": "Entfernen",
+  "cutoutRemoveHint": "Umrande, was du entfernen möchtest. Zoome mit zwei Fingern.",
+  "cutoutRestoreHint": "Umrande, was du zurückholen möchtest. Zoome mit zwei Fingern."
 }
