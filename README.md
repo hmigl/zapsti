@@ -30,9 +30,11 @@ license (GPL-3.0). It has been changed since December 2026.
 
 ## Screenshots
 
-| Home                              | Pack view                         | Editor                                |
-|-----------------------------------|-----------------------------------|---------------------------------------|
-| ![home.png](screenshots/home.png) | ![pack.png](screenshots/pack.png) | ![editor.png](screenshots/editor.png) |
+| Home | Pack view | Editor | Video from a link |
+|---|---|---|---|
+| ![Home](screenshots/home.png) | ![Pack view](screenshots/pack.png) | ![Editor](screenshots/editor.png) | ![Trimming a video from a link](screenshots/link.png) |
+
+The video is from [Big Buck Bunny](https://peach.blender.org), by the Blender Foundation, under CC BY 3.0.
 
 ## Install
 
