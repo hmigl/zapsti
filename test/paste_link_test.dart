@@ -143,6 +143,23 @@ void main() {
     expect(opened, isEmpty);
   });
 
+  testWidgets("the pack can't be left or used once the download starts", (tester) async {
+    download = (_) => Completer<Object?>().future;
+    await open(tester, clipboard: "https://x.com/a/status/1");
+    await tester.tap(find.text("Download"));
+    // A single frame, as the user can be fast.
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.tap(find.text("Add sticker"), warnIfMissed: false);
+    await settle(tester);
+    expect(find.byType(StickerPackPage), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text("Paste link"), findsNothing);
+    await tester.tap(find.text("Cancel"));
+    await settle(tester);
+  });
+
   testWidgets("failures are explained", (tester) async {
     download = (_) => throw PlatformException(code: "NO_VIDEO");
     await open(tester, clipboard: "https://example.com/a");

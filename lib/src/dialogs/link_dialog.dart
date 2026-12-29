@@ -21,6 +21,8 @@ Future<String?> downloadLinkWithProgress(NavigatorState navigator, String link) 
       title: AppLocalizations.of(navigator.context)!.downloadingVideo,
       task: (onProgress) => LinkDownload.start(link, onProgress: onProgress),
       onCancel: LinkDownload.cancel,
+      // A download is never instant, and the page below must not be used or left meanwhile.
+      immediate: true,
     );
   } on PlatformException catch (e) {
     if (e.code == LinkDownload.cancelled) return null;
