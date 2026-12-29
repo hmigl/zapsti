@@ -38,9 +38,11 @@ The video is from [Big Buck Bunny](https://peach.blender.org), by the Blender Fo
 
 ## Install
 
-GitHub builds the app on each push. Open the latest run of
-[Actions > APK](https://github.com/hmigl/zapsti/actions/workflows/apk.yml?query=branch%3Amain) on `main`, and download
-`zapsti-arm64`, which works on most phones, or `zapsti-arm32` for old 32-bit ones. You need to be signed in to GitHub.
+Download `zapsti-arm64.apk`, which works on most phones, or `zapsti-arm32.apk` for old 32-bit ones, from the
+[latest release](https://github.com/hmigl/zapsti/releases/latest).
+
+GitHub also builds the app on each push. To try what isn't released yet, take the APK from a run of
+[Actions > APK](https://github.com/hmigl/zapsti/actions/workflows/apk.yml), which needs a GitHub account.
 
 Android doesn't update an app signed with another key. To replace an old build, signed with the public debug key, export
 your packs, uninstall it, install the new one and import them.
@@ -82,6 +84,15 @@ Then run
 
 ```
 flutter build apk
+```
+
+### Releasing
+
+Push a tag starting with `zapsti-v`, and GitHub publishes a release with both APKs once the build and the tests pass:
+
+```
+git tag zapsti-v1.0.0
+git push origin zapsti-v1.0.0
 ```
 
 ### API keys
