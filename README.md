@@ -8,8 +8,8 @@ license (GPL-3.0). It has been changed since December 2026.
 
 ## Features
 
-- Stickers from links: tap *Share*, choose *Zapsti*, and the video is downloaded on your phone with
-  [yt-dlp](https://github.com/yt-dlp/yt-dlp), using
+- Stickers from links: tap *Share* and choose *Zapsti*, or paste the link when adding a sticker. The video is
+  downloaded on your phone with [yt-dlp](https://github.com/yt-dlp/yt-dlp), using
   [youtubedl-android](https://github.com/yausername/youtubedl-android), then opens on the trim screen
 - Quick mode: sharing an image to the app automatically adds it to WhatsApp
 - Editor

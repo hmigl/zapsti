@@ -17,6 +17,7 @@ import 'package:stickers/src/dialogs/edit_quickmode_defaults_dialog.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
 import 'package:stickers/src/dialogs/export_sticker_dialog.dart';
+import 'package:stickers/src/dialogs/link_dialog.dart';
 import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
@@ -87,6 +88,7 @@ void main() {
     "ErrorDialog": () => ErrorDialog(title: longText, message: longText),
     "ExportPackDialog": () => const ExportPackDialog(),
     "ExportStickerDialog": () => const ExportStickerDialog(),
+    "LinkDialog": () => const LinkDialog(),
     "StickerDialog": () => StickerDialog(pack(), 0),
     "EditFontDialog": () => EditFontDialog(FontsRegistryEntry(longText, FontType.custom)),
     "GoogleFontsConfirmationDialog": () => const GoogleFontsConfirmationDialog(),

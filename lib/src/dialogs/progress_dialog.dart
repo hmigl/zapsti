@@ -7,7 +7,7 @@ import 'package:stickers/src/dialogs/app_dialog.dart';
 /// Faster tasks don't show a dialog, which would only flash.
 const _delay = Duration(milliseconds: 300);
 
-/// Runs [task], behind a dialog with its progress if it takes long.
+/// Runs [task], behind a dialog with its progress if it takes long, or from the start if [immediate].
 ///
 /// The task is given a function to report its progress, from 0 to 1, along with a text to show below it if needed. The
 /// dialog is closed when this returns, or throws what [task] did. It has a button to cancel if [onCancel] is given,
@@ -17,10 +17,11 @@ Future<T> runWithProgress<T>(
   required String title,
   required Future<T> Function(void Function(double progress, [String? details]) onProgress) task,
   VoidCallback? onCancel,
+  bool immediate = false,
 }) async {
   final state = ValueNotifier<(double?, String?)>((null, null));
   DialogRoute<void>? route;
-  final timer = Timer(_delay, () {
+  void show() {
     if (!navigator.mounted) return;
     navigator.push(
       route = DialogRoute<void>(
@@ -29,14 +30,17 @@ Future<T> runWithProgress<T>(
         builder: (_) => _ProgressDialog(title: title, state: state, onCancel: onCancel),
       ),
     );
-  });
+  }
+
+  Timer? timer;
+  immediate ? show() : timer = Timer(_delay, show);
   try {
     return await task((progress, [details]) {
       // Archives with a single file report 0 / 0.
       if (progress.isFinite) state.value = (progress.clamp(0.0, 1.0), details);
     });
   } finally {
-    timer.cancel();
+    timer?.cancel();
     // The dialog is gone if the app was opened with another file meanwhile.
     if (route case final route? when route.isActive) {
       route.isCurrent ? navigator.pop() : navigator.removeRoute(route);

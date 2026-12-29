@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:share_handler/share_handler.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
@@ -12,7 +11,7 @@ import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/data/storage.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
-import 'package:stickers/src/dialogs/progress_dialog.dart';
+import 'package:stickers/src/dialogs/link_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/pages/edit_page.dart';
@@ -232,36 +231,8 @@ class StickersAppState extends State<StickersApp> {
   Future<void> _processLink(String link) async {
     final navigator = await _waitForNavigator();
     if (!navigator.mounted) return;
-    final String path;
-    try {
-      path = await runWithProgress(
-        navigator,
-        title: AppLocalizations.of(navigator.context)!.downloadingVideo,
-        task: (onProgress) => LinkDownload.start(link, onProgress: onProgress),
-        onCancel: LinkDownload.cancel,
-      );
-    } on PlatformException catch (e) {
-      if (e.code == LinkDownload.cancelled) return;
-      debugPrint("Couldn't download $link: $e");
-      if (!navigator.mounted) return;
-      showDialog(
-        context: navigator.context,
-        builder: (context) {
-          final l10n = AppLocalizations.of(context)!;
-          return ErrorDialog(
-            title: l10n.couldntDownloadVideo,
-            message: switch (e.code) {
-              "NO_NETWORK" => l10n.linkNoNetwork,
-              "LOGIN" => l10n.linkNeedsLogin,
-              "NO_VIDEO" => l10n.linkHasNoVideo,
-              "TOO_LONG" => l10n.linkTooLong,
-              _ => l10n.linkFailed,
-            },
-          );
-        },
-      );
-      return;
-    }
+    final path = await downloadLinkWithProgress(navigator, link);
+    if (path == null) return;
     if (!navigator.mounted) return deleteTemporaryFile(path);
     final video = SharedMedia(
       attachments: [SharedAttachment(path: path, type: SharedAttachmentType.video)],
