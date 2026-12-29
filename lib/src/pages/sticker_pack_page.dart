@@ -16,6 +16,7 @@ import 'package:stickers/src/video/gif_transcoder.dart';
 import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
 import 'package:stickers/src/dialogs/keyboard_gif_sheet.dart';
+import 'package:stickers/src/dialogs/link_dialog.dart';
 import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
@@ -593,6 +594,12 @@ class StickerPackPageState extends State<StickerPackPage> {
                   subtitle: Text(AppLocalizations.of(context)!.keyboardGifSubtitle),
                   onTap: () => Navigator.of(context).pop(VideoInputMethod.keyboard),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.link),
+                  title: Text(AppLocalizations.of(context)!.pasteLink),
+                  subtitle: Text(AppLocalizations.of(context)!.pasteLinkSubtitle),
+                  onTap: () => Navigator.of(context).pop(VideoInputMethod.link),
+                ),
                 const SizedBox(height: 16),
               ],
             ),
@@ -631,6 +638,14 @@ class StickerPackPageState extends State<StickerPackPage> {
           if (gif == null) return;
           selectedPath = gif;
           isValid = GifTranscoder.isGifFile(selectedPath);
+        } else if (method == VideoInputMethod.link) {
+          final link = await askLink(context);
+          if (link == null || !mounted) return;
+          final video = await downloadLinkWithProgress(Navigator.of(context), link);
+          if (video == null) return;
+          selectedPath = video;
+          // The downloader only returns videos.
+          isValid = true;
         } else {
           final file = await FilePicker.pickFile(
             type: FileType.custom,
