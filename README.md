@@ -8,7 +8,12 @@ no próprio celular com [yt-dlp](https://github.com/yt-dlp/yt-dlp), usando
 [youtubedl-android](https://github.com/yausername/youtubedl-android), e abre na tela de corte, com o som.
 
 **APK:** a cada push, o GitHub compila o app em *Actions > APK*. O arquivo `zapsti-arm64` serve para a maioria dos
-celulares. A chave em `android/app/debug.keystore` é pública e só serve para uso próprio, não para a Play Store.
+celulares. O APK é assinado com uma chave privada, guardada nos secrets `RELEASE_KEYSTORE_BASE64` (o arquivo, em
+base64) e `RELEASE_KEYSTORE_PASSWORD` (a senha), com o alias `zapsti`. A chave em `android/app/debug.keystore` é pública
+e só serve para builds de teste.
+
+O Android não atualiza um app com outra chave: para trocar um APK antigo, assinado com a chave pública, exporte os
+pacotes, desinstale, instale o novo e importe.
 
 Abaixo, o README original.
 
@@ -49,8 +54,7 @@ Or download from the latest [GitHub Release](https://github.com/lolocomotive/sti
 
 ## Building
 
-`flutter run` should work just fine, however if you want to build the release version of the app,
-you'll need to either:
+`flutter run` should work just fine. Release builds need a signing key, so you'll need to either:
 
 <details>
 <summary>Use your own signing key</summary>
@@ -58,7 +62,7 @@ you'll need to either:
 In `android/` create `key.properties` with
 
 ```properties
-storeFile=path/to/keystore.jks
+storeFile=/absolute/path/to/keystore.jks
 keyAlias=your key alias
 storePassword=your store password
 keyPassword=your key password
@@ -71,23 +75,14 @@ More details: https://docs.flutter.dev/deployment/android#sign-the-app
 or
 
 <details>
-<summary>Use the debug signing config</summary>
+<summary>Use the public debug key</summary>
 
-In `android/app/build.gradle` replace
-
-```
-if (keystorePropertiesFile.exists()) {
-    signingConfig signingConfigs.release
-}
-```
-
-with
+Only use this for testing, as anyone can sign an update with this key:
 
 ```
-signingConfig signingConfigs.debug
+flutter build apk --android-project-arg=debugSigning=true
 ```
 
-And it *should* work, only use for testing.
 </details>
 
 And then you just need to

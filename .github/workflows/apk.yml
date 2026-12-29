@@ -16,7 +16,7 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         id: flutter
         with:
           channel: stable
@@ -31,6 +31,23 @@ jobs:
           restore-keys: gradle-${{ steps.flutter.outputs.VERSION }}-
       - run: flutter pub get
       - run: echo 'String fontsKey = "";' > lib/src/api_keys.dart
+      # Backslashes are escaped, as key.properties is read as Java properties.
+      - name: Set up the release key
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::The secrets RELEASE_KEYSTORE_BASE64 and RELEASE_KEYSTORE_PASSWORD are needed to sign the APKs."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          printf '%s=%s\n' \
+            storeFile "$RUNNER_TEMP/release.jks" \
+            keyAlias zapsti \
+            storePassword "${PASSWORD//\\/\\\\}" \
+            keyPassword "${PASSWORD//\\/\\\\}" \
+            > android/key.properties
       - name: Build APKs
         run: flutter build apk --release --split-per-abi --target-platform=android-arm64,android-arm
         env:
@@ -51,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           cache: true
