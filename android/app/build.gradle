@@ -29,6 +29,18 @@ if (flutterVersionName == null) {
     flutterVersionName = '1.0'
 }
 
+// Signs release builds with the public debug key, to try one without the private key.
+def debugSigning = project.findProperty("debugSigning")?.toString() == "true"
+
+// Fails only release builds, so that debug ones work without the private key.
+if (!keystorePropertiesFile.exists() && !debugSigning) {
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst {
+            throw new GradleException("Release builds need android/key.properties. To sign one with the public debug key, set the Gradle property debugSigning=true.")
+        }
+    }
+}
+
 android {
     namespace "de.loicezt.stickers"
     compileSdk 36
@@ -63,7 +75,7 @@ android {
     }
 
     signingConfigs {
-        // In the repository, so that each build can update the previous one. Not secret: don't publish with it.
+        // In the repository, so that debug builds from different computers can update each other. Not secret.
         debug {
             storeFile file("debug.keystore")
             storePassword "android"
@@ -83,7 +95,7 @@ android {
         release {
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
-            } else {
+            } else if (debugSigning) {
                 signingConfig signingConfigs.debug
             }
             // R8 would remove what youtubedl-android and Jackson only use through reflection.
