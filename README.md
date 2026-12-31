@@ -3,6 +3,8 @@
 Android sticker maker for WhatsApp, without ads. Share a link from X, Instagram, YouTube or another app and turn the
 video into an animated sticker, with sound.
 
+https://github.com/user-attachments/assets/81d350ec-5e85-464c-9f53-dfcb5e33a6ae
+
 Zapsti is a modified version of [Stickers](https://github.com/lolocomotive/stickers) by lolocomotive, under the same
 license (GPL-3.0). It has been changed since December 2026.
 
