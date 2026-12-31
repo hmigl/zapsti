@@ -88,12 +88,16 @@ flutter build apk
 
 ### Releasing
 
-Push a tag starting with `zapsti-v`, and GitHub publishes a release with both APKs once the build and the tests pass:
+First set the new version in `pubspec.yaml`, like `version: 1.2.0+25`. The number after the `+` has to go up with each
+release, as Android refuses to install a lower one over the app. Once that is on `main`, push a tag with the same
+version, without the `+`, and GitHub publishes a release with both APKs once the build and the tests pass:
 
 ```
-git tag zapsti-v1.0.0
-git push origin zapsti-v1.0.0
+git tag zapsti-v1.2.0
+git push origin zapsti-v1.2.0
 ```
+
+The build fails if the tag and `pubspec.yaml` don't match.
 
 ### API keys
 
