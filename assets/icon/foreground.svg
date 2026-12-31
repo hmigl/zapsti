@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Adaptive icon, foreground. The canvas is 108dp: only the 720 units in the middle are sure to show. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <g transform="translate(464 596) scale(.95) rotate(-6) translate(-540 -540)">
+    <path fill="#14286F" d="M470 404L394 338C374 320 348 326 344 352C334 420 340 500 340 560C340 680 430 752 540 752C585 752 627 740 660 718L560 540Z"/>
+  </g>
+  <g transform="translate(-14 21) translate(580 514) scale(.86) rotate(9) translate(-540 -540)" fill="#0B1845" stroke="#0B1845" stroke-width="84" stroke-linejoin="round" opacity=".45">
+    <path d="M340 560C340 500 334 420 344 352C348 326 374 320 394 338L470 404C515 392 565 392 610 404L686 338C706 320 732 326 736 352C746 420 740 500 740 560C740 680 650 752 540 752C430 752 340 680 340 560Z"/>
+  </g>
+  <path transform="translate(464 596) scale(.95) rotate(-6) translate(-540 -540)" fill="none" stroke="#FFFFFF" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="58 80" d="M408 350L394 338C374 320 348 326 344 352C334 420 340 500 340 560C340 680 430 752 540 752C585 752 627 740 660 718"/>
+  <g transform="translate(580 514) scale(.86) rotate(9) translate(-540 -540)">
+    <path fill="#FFFFFF" stroke="#FFFFFF" stroke-width="84" stroke-linejoin="round" d="M340 560C340 500 334 420 344 352C348 326 374 320 394 338L470 404C515 392 565 392 610 404L686 338C706 320 732 326 736 352C746 420 740 500 740 560C740 680 650 752 540 752C430 752 340 680 340 560Z"/>
+    <path fill="#23262C" d="M340 560C340 500 334 420 344 352C348 326 374 320 394 338L470 404C515 392 565 392 610 404L686 338C706 320 732 326 736 352C746 420 740 500 740 560C740 680 650 752 540 752C430 752 340 680 340 560Z"/>
+    <path fill="#FF9EB5" stroke="#FF9EB5" stroke-width="12" stroke-linejoin="round" d="M376 384V470L452 432ZM704 384V470L628 432Z"/>
+    <path fill="#FFD83D" d="M403.4 525.5A54 54 0 1 0 499.0 538.3ZM581.0 538.3A54 54 0 1 0 676.6 525.5Z"/>
+    <g fill="#0A0B0D"><circle cx="428" cy="575" r="27"/><circle cx="612" cy="575" r="27"/></g>
+    <g fill="none" stroke="#0A0B0D" stroke-width="17" stroke-linecap="round"><path d="M392 524L504 539M576 539L688 524"/></g>
+    <path fill="#FF9EB5" stroke="#FF9EB5" stroke-width="10" stroke-linejoin="round" d="M516 630H564L540 653Z"/>
+    <path fill="none" stroke="#FF9EB5" stroke-width="15" stroke-linecap="round" d="M540 650V672M492 690C510 670 566 668 590 680"/>
+  </g>
+</svg>
