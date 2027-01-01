@@ -387,34 +387,103 @@ Future<void> deleteStickerFiles(Sticker sticker) async {
 /// deleting if the app stopped first.
 const _trashPrefix = ".trash_";
 
-/// Removes [pack] from [packs] and WhatsApp, saves the packs, then deletes its files.
-Future<void> deletePack(StickerPack pack) async {
-  await cleanUpFinished();
-  packs.remove(pack);
-  await savePacks(packs);
-  try {
-    final dir = Directory(pack.directory);
-    if (await dir.exists()) {
-      // Renamed first, so a new pack can't get files of this one if deleting fails.
-      final trash = await dir.rename("$packsDir/$_trashPrefix${uid()}");
-      await trash.delete(recursive: true);
-    }
-  } catch (e) {
-    debugPrint("Failed to delete pack directory: $e");
+/// The packs whose deletion can still be undone.
+final _trashedPacks = <TrashedPack>{};
+
+/// A pack that was removed from [packs], whose files are kept until it's either [restore]d or [delete]d for good.
+class TrashedPack {
+  TrashedPack._(this.pack, this._index);
+
+  final StickerPack pack;
+
+  /// Where the pack was in [packs].
+  final int _index;
+
+  /// Where its files are meanwhile, if it had any.
+  Directory? _directory;
+
+  /// Puts the pack back where it was, and saves the packs.
+  Future<void> restore() async {
+    await _directory?.rename(pack.directory);
+    _putBack();
+    // They may have been deleted together with those of another pack.
+    StickerPreviews.reset(pack);
+    StickerPreviews.createAll([pack]);
+    await savePacks(packs);
   }
-  await StickerPreviews.retain(packs);
-  try {
-    await WhatsappStickers.removeStickerPack(pack.id);
-  } catch (e) {
-    debugPrint("Couldn't remove ${pack.id} from WhatsApp: $e");
+
+  void _putBack() {
+    _trashedPacks.remove(this);
+    packs.insert(min(_index, packs.length), pack);
+  }
+
+  /// Deletes the files of the pack, and removes it from WhatsApp.
+  Future<void> delete() async {
+    try {
+      await _directory?.delete(recursive: true);
+    } catch (e) {
+      debugPrint("Failed to delete pack directory: $e");
+    }
+    _trashedPacks.remove(this);
+    await StickerPreviews.retain(packs);
+    try {
+      await WhatsappStickers.removeStickerPack(pack.id);
+    } catch (e) {
+      debugPrint("Couldn't remove ${pack.id} from WhatsApp: $e");
+    }
   }
 }
 
-/// Makes [id] unique among the packs and the pack directories, and valid for WhatsApp.
+/// Removes [toTrash] from [packs], and saves the packs.
+///
+/// If the app stops before they are restored or deleted, [cleanUpPacks] deletes them the next time. They are put back if
+/// this throws.
+Future<List<TrashedPack>> trashPacks(Iterable<StickerPack> toTrash) async {
+  final trashed = [
+    // From first to last, to put them back in the same places.
+    for (final (index, pack) in packs.indexed)
+      if (toTrash.contains(pack)) TrashedPack._(pack, index),
+  ];
+  // Right away, as moving the files takes a while, during which the list must not show them.
+  packs.removeWhere(toTrash.contains);
+  _trashedPacks.addAll(trashed);
+  await cleanUpFinished();
+  try {
+    await savePacks(packs);
+  } catch (_) {
+    for (final entry in trashed) {
+      entry._putBack();
+    }
+    rethrow;
+  }
+  for (final entry in trashed) {
+    try {
+      final dir = Directory(entry.pack.directory);
+      // Renamed, so a new pack can't get files of this one.
+      if (await dir.exists()) entry._directory = await dir.rename("$packsDir/$_trashPrefix${uid()}");
+    } catch (e) {
+      debugPrint("Failed to move pack directory: $e");
+    }
+    StickerPreviews.reset(entry.pack);
+  }
+  return trashed;
+}
+
+/// Removes [pack] from [packs] and WhatsApp, saves the packs, then deletes its files.
+Future<void> deletePack(StickerPack pack) async {
+  for (final trashed in await trashPacks([pack])) {
+    await trashed.delete();
+  }
+}
+
+/// Makes [id] unique among the packs, also those that can be restored, and the pack directories, and valid for
+/// WhatsApp.
 String _uniquePackId(String id) {
   // Leaves room for the suffix.
   if (id.length > 100 || !WhatsappStickerLimits.isValidIdentifier(id)) id = uid();
-  while (packs.any((p) => p.id == id) || Directory("$packsDir/$id").existsSync()) {
+  while (packs.any((p) => p.id == id) ||
+      _trashedPacks.any((trashed) => trashed.pack.id == id) ||
+      Directory("$packsDir/$id").existsSync()) {
     id = "${id}_";
   }
   return id;

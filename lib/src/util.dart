@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +15,7 @@ import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/progress_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pack_issues.dart';
+import 'package:stickers/src/widgets/undo_snack_bar.dart';
 import 'package:whatsapp_stickers_plus/exceptions.dart';
 import 'package:whatsapp_stickers_plus/whatsapp_stickers.dart';
 
@@ -320,4 +322,80 @@ Future<void> showUnsupportedFormatDialog(BuildContext context) {
       message: AppLocalizations.of(context)!.checkIfFileValid,
     ),
   );
+}
+
+/// Deletes [toDelete], and lets the user undo it for a while before their files are gone.
+///
+/// They are removed from [packs] right away, but from WhatsApp only once it can't be undone anymore. Leaving the app ends
+/// that time, as the message would wait for the app to be shown again to close.
+Future<void> deletePacksWithUndo(BuildContext context, List<StickerPack> toDelete) async {
+  final l10n = AppLocalizations.of(context)!;
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  // Whether to undo it, whatever comes first.
+  final undo = Completer<bool>();
+  void decide(bool value) {
+    if (!undo.isCompleted) undo.complete(value);
+  }
+
+  void showError(Object error) {
+    homeState?.update();
+    if (!navigator.mounted) return;
+    showDialog<void>(
+      context: navigator.context,
+      builder: (_) => ErrorDialog(title: l10n.error, message: "$error"),
+    );
+  }
+
+  final trashing = trashPacks(toDelete);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      undoSnackBar(
+        context,
+        message: l10n.packsDeleted(toDelete.length),
+        onUndo: () => decide(true),
+      ),
+    ).closed.then((_) => decide(false));
+  final lifecycle = AppLifecycleListener(
+    onHide: () {
+      decide(false);
+      if (!messenger.mounted) return;
+      // Without animation, as nothing is drawn now. It can still be waiting for another message to close.
+      messenger
+        ..clearSnackBars()
+        ..removeCurrentSnackBar();
+    },
+  );
+
+  try {
+    final List<TrashedPack> trashed;
+    try {
+      trashed = await trashing;
+    } catch (e) {
+      debugPrint("Couldn't delete packs: $e");
+      if (messenger.mounted) messenger.hideCurrentSnackBar();
+      showError(e);
+      return;
+    }
+    if (!await undo.future) {
+      for (final entry in trashed) {
+        await entry.delete();
+      }
+      return;
+    }
+    Object? error;
+    for (final entry in trashed) {
+      // The others can still be brought back.
+      try {
+        await entry.restore();
+      } catch (e) {
+        debugPrint("Couldn't bring back ${entry.pack.id}: $e");
+        error = e;
+      }
+    }
+    error == null ? homeState?.update() : showError(error);
+  } finally {
+    lifecycle.dispose();
+  }
 }

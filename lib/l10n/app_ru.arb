@@ -228,6 +228,7 @@
   "stickersOfLimit": "Стикеров: {count} из {limit}",
   "packFull": "Стикеров: {count} из {limit} · набор заполнен",
   "stickersDeleted": "Удалено стикеров: {count}",
+  "packsDeleted": "Удалено наборов: {count}",
   "stickerNumber": "Стикер {number}",
   "emptyPack": "В этом наборе пока скучно",
   "emptyPackHint": "Начните с фото.",

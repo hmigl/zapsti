@@ -225,6 +225,7 @@
   "stickersOfLimit": "{count} de {limit} figurinhas",
   "packFull": "{count} de {limit} figurinhas · pacote cheio",
   "stickersDeleted": "{count, plural, =1{1 figurinha excluída} other{{count} figurinhas excluídas}}",
+  "packsDeleted": "{count, plural, =1{1 pacote excluído} other{{count} pacotes excluídos}}",
   "stickerNumber": "Figurinha {number}",
   "emptyPack": "Este pacote está sem graça",
   "emptyPackHint": "Comece com uma foto.",
