@@ -147,7 +147,7 @@ void main() {
     });
   }
 
-  testWidgets("the packs fit with large text, also while selecting", (tester) async {
+  testWidgets("the packs fit with large text, also while selecting and reordering", (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -174,6 +174,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byIcon(Icons.check_rounded), findsOneWidget);
         expect(tester.takeException(), isNull, reason: "$size, $locale, selecting");
+
+        await tester.binding.handlePopRoute();
+        packs.add(pack());
+        homeState!.update();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.swap_vert_rounded));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.drag_handle_rounded), findsWidgets);
+        expect(tester.takeException(), isNull, reason: "$size, $locale, reordering");
       }
     }
   });

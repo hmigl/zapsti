@@ -392,6 +392,8 @@
   "deleteThisPack": "Delete pack",
   "reorder": "Reorder",
   "reorderHint": "Hold and drag, or tap and use the arrows",
+  "reorderPacks": "Reorder packs",
+  "reorderPacksHint": "Hold a pack and drag it",
   "moveBack": "Move back",
   "moveForward": "Move forward",
   "exportPack": "Export pack",

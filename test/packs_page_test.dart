@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -134,6 +135,70 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(find.text("2 selected"), findsOneWidget);
+  });
+
+  testWidgets("packs can be dragged to another place, which is saved", (tester) async {
+    packs = [pack("First", 1), pack("Second", 1), pack("Third", 1)];
+    await open(tester);
+    await tester.tap(find.byTooltip("Reorder packs"));
+    await tester.pumpAndSettle();
+    expect(find.text("Create Pack"), findsNothing);
+    String order() => packs.map((pack) => pack.title).join(" ");
+    final height = tester.getCenter(find.text("Second")).dy - tester.getCenter(find.text("First")).dy;
+
+    Future<void> drag(Finder from, double rows, {Duration hold = Duration.zero}) async {
+      final gesture = await tester.startGesture(tester.getCenter(from));
+      await tester.pump(hold);
+      for (var i = 0; i < 4; i++) {
+        await gesture.moveBy(Offset(0, height * rows / 4));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await drag(find.byIcon(Icons.drag_handle_rounded).first, 1);
+    expect(order(), "Second First Third");
+    await drag(find.text("Third"), -2, hold: const Duration(seconds: 1));
+    expect(order(), "Third Second First");
+
+    // Files are only written outside of the fake time.
+    String saved() {
+      final file = File("$packsDir/packs.json");
+      if (!file.existsSync()) return "";
+      return (jsonDecode(file.readAsStringSync()) as List).map((pack) => pack["title"]).join(" ");
+    }
+
+    for (var i = 0; i < 100 && saved() != order(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(saved(), order());
+
+    // Tapping a pack doesn't open it meanwhile.
+    await tester.tap(find.text("First"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Done"));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+    expect(find.text("Create Pack"), findsOneWidget);
+    expect(tester.getCenter(find.text("Third")).dy, lessThan(tester.getCenter(find.text("Second")).dy));
+  });
+
+  testWidgets("going back leaves the reordering, which needs more than one pack", (tester) async {
+    packs = [pack("First", 1)];
+    await open(tester);
+    expect(find.byTooltip("Reorder packs"), findsNothing);
+    packs.add(pack("Second", 1));
+    homeState!.update();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip("Reorder packs"));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(2));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+    expect(find.text("Your packs"), findsOneWidget);
   });
 
   testWidgets("without packs, a pack can be created or imported", (tester) async {

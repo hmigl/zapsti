@@ -27,6 +27,9 @@ class StickerPackPreviewCard extends StatefulWidget {
   final VoidCallback? onToggleSelect;
   final VoidCallback? onLongPress;
 
+  /// Takes the place of the stickers, while the packs are being reordered. The card does nothing else then.
+  final Widget? dragHandle;
+
   const StickerPackPreviewCard(
     this.pack,
     this.deleteCallback, {
@@ -35,6 +38,7 @@ class StickerPackPreviewCard extends StatefulWidget {
     this.isSelected = false,
     this.onToggleSelect,
     this.onLongPress,
+    this.dragHandle,
   });
 
   @override
@@ -65,18 +69,20 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
 
     _content = MergeSemantics(
       child: Semantics(
-        button: true,
+        button: widget.dragHandle == null,
         selected: widget.isSelectionMode ? widget.isSelected : null,
         child: Ink(
           color: widget.isSelected ? AppColors.of(context).active.withValues(alpha: 0.12) : null,
           child: InkWell(
-            onTap: () {
-              if (widget.isSelectionMode) {
-                widget.onToggleSelect?.call();
-              } else {
-                _open();
-              }
-            },
+            onTap: widget.dragHandle != null
+                ? null
+                : () {
+                    if (widget.isSelectionMode) {
+                      widget.onToggleSelect?.call();
+                    } else {
+                      _open();
+                    }
+                  },
             onLongPress: widget.onLongPress,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 68),
@@ -104,7 +110,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                         ],
                       ),
                     ),
-                    if (showPreviews)
+                    if (showPreviews && widget.dragHandle == null)
                       for (final sticker in stickers.where((sticker) => sticker.source != cover).take(3))
                         Padding(
                           padding: const EdgeInsets.only(left: Space.xs),
@@ -116,6 +122,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                             ),
                           ),
                         ),
+                    ?widget.dragHandle,
                   ],
                 ),
               ),
