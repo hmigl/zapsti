@@ -144,6 +144,8 @@
     "selectAll": "Alle auswählen",
     "deselectAll": "Auswahl aufheben",
     "reorderStickers": "Sticker neu anordnen",
+    "moveToPack": "In ein anderes Pack verschieben",
+    "stickersMoved": "{count, plural, =1{1 Sticker nach {pack} verschoben} other{{count} Sticker nach {pack} verschoben}}",
     "exportSelected": "Ausgewählte exportieren",
     "exportComplete": "Export abgeschlossen",
     "includeEditData": "Bearbeitungsdaten einschließen",

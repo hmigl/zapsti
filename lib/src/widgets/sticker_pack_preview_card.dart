@@ -12,6 +12,12 @@ import 'package:stickers/src/widgets/empty_state.dart';
 import 'package:stickers/src/widgets/selection_mark.dart';
 import 'package:stickers/src/widgets/sticker_thumbnail.dart';
 
+/// Path of the image that stands for [pack]: its icon, or its first sticker. Null if it has none.
+String? coverOf(StickerPack pack) {
+  final trayIcon = pack.trayIcon;
+  return trayIcon != null && File(trayIcon).existsSync() ? trayIcon : pack.stickers.firstOrNull?.source;
+}
+
 /// A pack in a list: its icon, name, number of stickers and some of them.
 class StickerPackPreviewCard extends StatefulWidget {
   final StickerPack pack;
@@ -54,8 +60,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final stickers = widget.pack.stickers;
-    final trayIcon = widget.pack.trayIcon;
-    final String? cover = trayIcon != null && File(trayIcon).existsSync() ? trayIcon : stickers.firstOrNull?.source;
+    final cover = coverOf(widget.pack);
     final showPreviews = !hasLargeText(context) && MediaQuery.sizeOf(context).width >= 340;
 
     _content = MergeSemantics(
@@ -79,7 +84,7 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
                 padding: const EdgeInsets.all(Space.sm),
                 child: Row(
                   children: [
-                    _Cover(cover, isSelectionMode: widget.isSelectionMode, isSelected: widget.isSelected),
+                    PackCover(cover, isSelectionMode: widget.isSelectionMode, isSelected: widget.isSelected),
                     const SizedBox(width: Space.md),
                     Expanded(
                       child: Column(
@@ -143,8 +148,9 @@ class _StickerPackPreviewCardState extends State<StickerPackPreviewCard> {
   }
 }
 
-class _Cover extends StatelessWidget {
-  const _Cover(this.path, {required this.isSelectionMode, required this.isSelected});
+/// The image at [path], as found by [coverOf], or a face if there is none.
+class PackCover extends StatelessWidget {
+  const PackCover(this.path, {super.key, this.isSelectionMode = false, this.isSelected = false});
 
   static const double _size = 48;
 

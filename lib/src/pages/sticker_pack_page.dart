@@ -17,6 +17,7 @@ import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
 import 'package:stickers/src/dialogs/keyboard_gif_sheet.dart';
 import 'package:stickers/src/dialogs/link_dialog.dart';
+import 'package:stickers/src/dialogs/select_pack_dialog.dart';
 import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
@@ -249,6 +250,38 @@ class StickerPackPageState extends State<StickerPackPage> {
     await Future.wait(removed.map((entry) => deleteStickerFiles(entry.$2)));
   }
 
+  Future<void> _moveSelectedStickers() async {
+    final selected = [
+      for (final (index, sticker) in _stickers.indexed)
+        if (_selectedIndices.contains(index)) sticker,
+    ];
+    final target = await showDialog<StickerPack>(
+      context: context,
+      builder: (context) => SelectPackDialog(source: widget.pack, count: selected.length),
+    );
+    if (target == null || !mounted) return;
+    // They can't be deleted or moved again meanwhile.
+    setState(_selectedIndices.clear);
+    final localizations = AppLocalizations.of(context)!;
+    try {
+      await moveStickers(selected, widget.pack, target);
+    } catch (e) {
+      debugPrint("Couldn't move stickers: $e");
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => ErrorDialog(title: localizations.error, message: "$e"),
+      );
+      return;
+    }
+    homeState?.update();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(localizations.stickersMoved(selected.length, target.title))));
+  }
+
   Future<void> _editPack() async {
     await showDialog<void>(
       context: context,
@@ -406,6 +439,11 @@ class StickerPackPageState extends State<StickerPackPage> {
     final localizations = AppLocalizations.of(context)!;
     if (_isSelectionMode) {
       return [
+        SquareAction(
+          icon: Icons.drive_file_move_outline,
+          tooltip: localizations.moveToPack,
+          onPressed: packsToMoveTo(widget.pack).isEmpty ? null : _moveSelectedStickers,
+        ),
         FilledButton.tonal(
           onPressed: _exportSelectedStickers,
           child: FittedLabel(localizations.export),

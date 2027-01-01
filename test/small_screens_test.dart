@@ -18,6 +18,7 @@ import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
 import 'package:stickers/src/dialogs/export_sticker_dialog.dart';
 import 'package:stickers/src/dialogs/link_dialog.dart';
+import 'package:stickers/src/dialogs/select_pack_dialog.dart';
 import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/fonts_api/fonts_registry.dart';
 import 'package:stickers/src/globals.dart';
@@ -89,6 +90,10 @@ void main() {
     "ExportPackDialog": () => const ExportPackDialog(),
     "ExportStickerDialog": () => const ExportStickerDialog(),
     "LinkDialog": () => const LinkDialog(),
+    "SelectPackDialog": () {
+      packs = [for (var i = 0; i < 20; i++) pack()];
+      return SelectPackDialog(source: packs.first, count: 1);
+    },
     "StickerDialog": () => StickerDialog(pack(), 0),
     "EditFontDialog": () => EditFontDialog(FontsRegistryEntry(longText, FontType.custom)),
     "GoogleFontsConfirmationDialog": () => const GoogleFontsConfirmationDialog(),
