@@ -157,6 +157,19 @@ void main() {
     });
   });
 
+  test("draws all strokes if the image of the finished ones can't be made", () {
+    final painter = DrawingPainter()
+      ..strokes = _scribbles(12, 10)
+      // An image without pixels is an error.
+      ..pixelRatio = 0
+      ..repaint(drawing: true);
+    for (var i = 0; i < 2; i++) {
+      final canvas = _CountingCanvas();
+      painter.paint(canvas, const Size.square(300));
+      expect(canvas.paths, hasLength(12));
+    }
+  });
+
   group("editor", () {
     late Directory root;
 
@@ -279,6 +292,84 @@ void main() {
       await tester.tap(find.byIcon(Icons.undo));
       await tester.pump();
       expect(layers(tester).single.painter.strokes, strokes);
+    });
+
+    testWidgets("only draws the stroke being drawn again", (tester) async {
+      await open(tester, [
+        DrawLayer()
+          ..painter.strokes = [
+            ..._scribbles(6, 40),
+            for (final stroke in _scribbles(6, 40)) _stroke(stroke.color.withAlpha(100), stroke.width, stroke.points),
+          ],
+      ]);
+      await startDrawing(tester);
+      final painter = layers(tester).single.painter;
+      final size = tester.getSize(find.byType(DrawLayer));
+      _CountingCanvas count() {
+        final canvas = _CountingCanvas();
+        painter.paint(canvas, size);
+        return canvas;
+      }
+
+      final gesture = await tester.startGesture(canvasCenter(tester));
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump();
+      expect(painter.strokes, hasLength(13));
+      expect(count().paths, [painter.strokes.last.path]);
+      expect(count().lines, 0);
+      Future<ByteData?> render() => tester.runAsync(() => _render((canvas) => painter.paint(canvas, size)));
+      final drawing = await render();
+
+      // Saved stickers are captured from it, so it must not keep the resolution of the screen.
+      await gesture.up();
+      await tester.pump();
+      expect(count().paths, hasLength(7));
+      expect(count().lines, 6 * 40);
+      final ended = await render();
+      expect(difference(ended!, (await tester.runAsync(() => _render((_) {})))!), greaterThan(.02));
+      expect(difference(drawing!, ended), lessThan(.005));
+
+      // Undoing while another finger draws must not show the stroke that was undone.
+      final again = await tester.startGesture(canvasCenter(tester));
+      await again.moveBy(const Offset(-40, 0));
+      await again.moveBy(const Offset(0, 40));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.undo), pointer: 7);
+      await tester.tap(find.byIcon(Icons.undo), pointer: 8);
+      await again.moveBy(const Offset(0, 5));
+      await tester.pump();
+      final undone = await render();
+      await again.up();
+      await tester.pump();
+      expect(painter.strokes, hasLength(12));
+      expect(difference(undone!, (await render())!), lessThan(.005));
+    });
+
+    testWidgets("releases the image of the finished strokes when closed while drawing", (tester) async {
+      await open(tester, [DrawLayer()..painter.strokes = _scribbles(12, 40)]);
+      await startDrawing(tester);
+      final painter = layers(tester).single.painter;
+      final size = tester.getSize(find.byType(DrawLayer));
+      final created = <ui.Image>[];
+      final disposed = <ui.Image>[];
+      ui.Image.onCreate = created.add;
+      ui.Image.onDispose = disposed.add;
+      addTearDown(() => ui.Image.onCreate = ui.Image.onDispose = null);
+      final gesture = await tester.startGesture(canvasCenter(tester));
+      await gesture.moveBy(const Offset(40, 0));
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump();
+      expect(created, hasLength(1));
+      expect(disposed, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+      expect(disposed, created);
+      final canvas = _CountingCanvas();
+      painter.paint(canvas, size);
+      expect(canvas.paths, hasLength(13));
+      await gesture.up();
     });
 
     testWidgets("starts another stroke with a second finger", (tester) async {

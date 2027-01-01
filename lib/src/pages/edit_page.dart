@@ -207,6 +207,7 @@ class _EditPageState extends State<EditPage> {
 
   @override
   void dispose() {
+    _onStrokeEnd();
     _playback.dispose();
     _soundStep.dispose();
     _emojis.dispose();
@@ -417,36 +418,40 @@ class _EditPageState extends State<EditPage> {
                     );
                   }
                 }),
-                child: MatrixGestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onGestureStart: onGestureStart,
-                  onMatrixUpdate: (_, translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix) =>
-                      onMatrixUpdate(translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix),
-                  child: Stack(children: [
-                    if (_isWebpVideo)
-                      StickerView(path: _source.path, playback: _playback)
-                    else if (widget.mediaType == StickerMediaType.picture)
-                      Cutout(cut: _cutout, scale: scaleFactor, child: Image.file(_source))
-                    else if (_controller != null && _controller!.value.isInitialized)
-                      Center(
-                        child: AspectRatio(
-                          aspectRatio: _controller!.value.aspectRatio,
-                          child: VideoPlayer(_controller!),
-                        ),
-                      )
-                    else
-                      const SizedBox.expand(),
-                    // The layers are captured from here on export, without the background.
-                    Positioned.fill(
-                      child: RepaintBoundary(
-                        key: _layersKey,
-                        child: Stack(
-                          // With keys, so that each text keeps its own state when a layer below it is removed.
-                          children: _layers.map((e) => Positioned.fill(key: ObjectKey(e), child: e)).toList(),
+                child: Listener(
+                  onPointerUp: (_) => _onStrokeEnd(),
+                  onPointerCancel: (_) => _onStrokeEnd(),
+                  child: MatrixGestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onGestureStart: onGestureStart,
+                    onMatrixUpdate: (_, translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix) =>
+                        onMatrixUpdate(translationDeltaMatrix, scaleDeltaMatrix, rotationDeltaMatrix),
+                    child: Stack(children: [
+                      if (_isWebpVideo)
+                        StickerView(path: _source.path, playback: _playback)
+                      else if (widget.mediaType == StickerMediaType.picture)
+                        Cutout(cut: _cutout, scale: scaleFactor, child: Image.file(_source))
+                      else if (_controller != null && _controller!.value.isInitialized)
+                        Center(
+                          child: AspectRatio(
+                            aspectRatio: _controller!.value.aspectRatio,
+                            child: VideoPlayer(_controller!),
+                          ),
+                        )
+                      else
+                        const SizedBox.expand(),
+                      // The layers are captured from here on export, without the background.
+                      Positioned.fill(
+                        child: RepaintBoundary(
+                          key: _layersKey,
+                          child: Stack(
+                            // With keys, so that each text keeps its own state when a layer below it is removed.
+                            children: _layers.map((e) => Positioned.fill(key: ObjectKey(e), child: e)).toList(),
+                          ),
                         ),
                       ),
-                    ),
-                  ]),
+                    ]),
+                  ),
                 ),
               ),
             ),
@@ -995,7 +1000,7 @@ class _EditPageState extends State<EditPage> {
       final painter = (_layers.last as DrawLayer).painter;
       painter.strokes.last.points.add(_brushPos / scaleFactor);
       // Nothing else on the page depends on the points, and rebuilding it takes longer than drawing them.
-      painter.repaint();
+      painter.repaint(drawing: true);
       return;
     }
 
@@ -1007,6 +1012,13 @@ class _EditPageState extends State<EditPage> {
     newTransform = rotationDeltaMatrix * newTransform;
     _currentTextLayer!.update(newTransform);
     return;
+  }
+
+  void _onStrokeEnd() {
+    // Also if drawing was just turned off, with another finger.
+    for (final layer in _layers.whereType<DrawLayer>()) {
+      layer.painter.endStroke();
+    }
   }
 
   void onGestureStart(Offset focalPoint) {
@@ -1068,6 +1080,7 @@ class _EditPageState extends State<EditPage> {
 
   /// Removes the draw layers that have strokes, keeping them in [_clearedLayers].
   void _removeDrawings() {
+    _onStrokeEnd();
     _clearedLayers = [
       for (final (i, layer) in _layers.indexed)
         if (layer is DrawLayer && layer.painter.strokes.isNotEmpty) (i, layer),
