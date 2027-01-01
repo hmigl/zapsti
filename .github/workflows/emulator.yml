@@ -54,7 +54,7 @@ jobs:
           printf 'disk.dataPartition.size=8G\nhw.ramSize=4096\nhw.cpu.ncore=3\n' >> "$config"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x test
       # Nothing to build again when only the steps of the test changed.
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         id: apk
         with:
           path: build/app/outputs/flutter-apk/app-debug.apk
@@ -67,6 +67,12 @@ jobs:
           flutter build apk --debug --target=emulator/app/main.dart --target-platform=android-x64
         env:
           GRADLE_OPTS: -Dorg.gradle.caching=true
+      # Here, so that it's also saved when the test fails.
+      - uses: actions/cache/save@v5
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          key: ${{ steps.apk.outputs.cache-primary-key }}
       - name: Start the emulator
         run: |
           nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot > /tmp/emulator.log 2>&1 &
