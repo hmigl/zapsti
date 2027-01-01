@@ -30,7 +30,10 @@ abstract final class StickerPreviews {
   static final _requests = <String, Completer<File?>>{};
 
   /// Names of the stickers whose preview wasn't requested yet, see [createAll].
-  static final _later = Queue<String>();
+  static final _later = DoubleLinkedQueue<String>();
+
+  /// Where each name is in [_later], as searching it takes long with thousands of stickers.
+  static final _laterEntries = <String, DoubleLinkedQueueEntry<String>>{};
 
   /// Names of the stickers whose preview is being created.
   static final _creating = <String>{};
@@ -80,7 +83,12 @@ abstract final class StickerPreviews {
     // They are only needed to play.
     if (!settings.animateStickers.value) return;
     for (final pack in packs.where((pack) => pack.animated)) {
-      _later.addAll([for (final sticker in pack.stickers) relativePath(sticker.source, packsDir)]);
+      for (final sticker in pack.stickers) {
+        final name = relativePath(sticker.source, packsDir);
+        if (_laterEntries.containsKey(name)) continue;
+        _later.addLast(name);
+        _laterEntries[name] = _later.lastEntry()!;
+      }
     }
     _createNext();
   }
@@ -95,6 +103,7 @@ abstract final class StickerPreviews {
     // One at a time, as more would slow down scrolling.
     while (_creating.isEmpty && _later.isNotEmpty) {
       final name = _later.removeFirst();
+      _laterEntries.remove(name);
       if (_ready.contains(name) || _unavailable.contains(name)) continue;
       _requests[name] = Completer();
       return name;
@@ -142,7 +151,7 @@ abstract final class StickerPreviews {
 
   /// Forgets that the preview [name] has to be created, or that it couldn't be.
   static void _forget(String name) {
-    _later.remove(name);
+    _laterEntries.remove(name)?.remove();
     final request = _requests.remove(name);
     if (!_creating.contains(name)) request?.complete(null);
     _unavailable.remove(name);
