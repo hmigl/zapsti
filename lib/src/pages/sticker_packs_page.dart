@@ -1,5 +1,6 @@
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
@@ -290,12 +291,16 @@ class StickerPacksPageState extends State<StickerPacksPage> {
         child: StickerPackPreviewCard(
           packs[index],
           () {},
-          // Starts to drag right away, without holding it.
-          dragHandle: ReorderableDragStartListener(
-            index: index,
-            child: Padding(
-              padding: const EdgeInsets.all(Space.md),
-              child: Icon(Icons.drag_handle_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          // Starts to drag right away, without holding it. Waiting for the finger to move as far as the list does
+          // before scrolling would sometimes let the list take the gesture.
+          dragHandle: MediaQuery(
+            data: MediaQuery.of(context).copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 0)),
+            child: ReorderableDragStartListener(
+              index: index,
+              child: Padding(
+                padding: const EdgeInsets.all(Space.md),
+                child: Icon(Icons.drag_handle_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
             ),
           ),
         ),
