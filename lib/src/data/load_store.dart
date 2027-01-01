@@ -418,19 +418,25 @@ class TrashedPack {
   }
 
   /// Deletes the files of the pack, and removes it from WhatsApp.
-  Future<void> delete() async {
-    try {
-      await _directory?.delete(recursive: true);
-    } catch (e) {
-      debugPrint("Failed to delete pack directory: $e");
+  Future<void> delete() => deleteAll([this]);
+
+  /// [delete]s all of [trashed], going through the previews of every sticker only once.
+  static Future<void> deleteAll(Iterable<TrashedPack> trashed) async {
+    for (final entry in trashed) {
+      try {
+        await entry._directory?.delete(recursive: true);
+      } catch (e) {
+        debugPrint("Failed to delete pack directory: $e");
+      }
+      try {
+        await WhatsappStickers.removeStickerPack(entry.pack.id);
+      } catch (e) {
+        debugPrint("Couldn't remove ${entry.pack.id} from WhatsApp: $e");
+      }
     }
-    _trashedPacks.remove(this);
+    // Only now, as a new pack with the same name would show the previews of the deleted one.
+    _trashedPacks.removeAll(trashed);
     await StickerPreviews.retain(packs);
-    try {
-      await WhatsappStickers.removeStickerPack(pack.id);
-    } catch (e) {
-      debugPrint("Couldn't remove ${pack.id} from WhatsApp: $e");
-    }
   }
 }
 

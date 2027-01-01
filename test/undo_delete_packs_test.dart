@@ -65,6 +65,19 @@ void main() {
     expect(directories(), 1);
   });
 
+  test("deleting many packs goes through the previews once", () async {
+    packs = [for (final id in ["a", "b", "c", "d"]) pack(id)];
+    for (final pack in packs) {
+      File("$previewsDir/${pack.id}/0.webp").createSync(recursive: true);
+    }
+    final trashed = await trashPacks(packs.take(3).toList());
+    final overrides = _CountPreviewListings();
+    await IOOverrides.runWithIOOverrides(() => TrashedPack.deleteAll(trashed), overrides);
+    expect(overrides.count, 1);
+    expect(directories(), 1);
+    expect(Directory(previewsDir).listSync().map((entry) => entry.path), ["$previewsDir/d"]);
+  });
+
   test("a pack imported meanwhile doesn't take the place of a deleted one", () async {
     messenger.setMockMethodCallHandler(const MethodChannel('de.loicezt.stickers/methods'), (_) async => false);
     packs = [pack("a")];
@@ -216,4 +229,15 @@ void main() {
     expect(find.byType(ErrorDialog), findsOneWidget);
     await endSaves(tester);
   });
+}
+
+/// Counts how often the directory of the previews is opened.
+base class _CountPreviewListings extends IOOverrides {
+  var count = 0;
+
+  @override
+  Directory createDirectory(String path) {
+    if (path == previewsDir) count++;
+    return super.createDirectory(path);
+  }
 }
