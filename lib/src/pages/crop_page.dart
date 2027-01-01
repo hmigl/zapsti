@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
@@ -33,12 +34,21 @@ class CropPage extends StatefulWidget {
 }
 
 class _CropPageState extends State<CropPage> {
-  late final _image = FileImage(File(widget.imagePath));
+  /// Most pixels of the image shown, as a photo takes up to 200 MB of memory at its full size.
+  ///
+  /// Not a limit for its sides, which would make a long screenshot too narrow to read. The sticker itself is cropped
+  /// from the original file.
+  static const _previewPixels = 2048 * 1536;
+
+  /// The image shown, once the size of the original is known.
+  late final ImageProvider _image;
   late final _imageListener = ImageStreamListener(_onImage, onError: _onImageError);
   ImageStream? _imageStream;
 
-  /// Size of the image in pixels, once it's loaded.
+  /// Size of the original image in pixels, once the one shown is loaded.
   Size? _imageSize;
+
+  late final Size _originalSize;
 
   /// Clockwise, and not limited to a full turn.
   int _quarterTurns = 0;
@@ -53,10 +63,27 @@ class _CropPageState extends State<CropPage> {
   void initState() {
     super.initState();
     if (_isSupported) {
-      _imageStream = _image.resolve(ImageConfiguration.empty)..addListener(_imageListener);
+      _load();
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showUnsupported());
     }
+  }
+
+  Future<void> _load() async {
+    try {
+      _originalSize = await readImageSize(widget.imagePath);
+    } catch (error, stackTrace) {
+      _onImageError(error, stackTrace);
+      return;
+    }
+    if (!mounted) return;
+    final scale = min(1.0, sqrt(_previewPixels / (_originalSize.width * _originalSize.height)));
+    _image = ResizeImage(
+      FileImage(File(widget.imagePath)),
+      width: max(1, (_originalSize.width * scale).round()),
+      height: max(1, (_originalSize.height * scale).round()),
+    );
+    _imageStream = _image.resolve(ImageConfiguration.empty)..addListener(_imageListener);
   }
 
   Future<void> _showUnsupported() async {
@@ -66,12 +93,10 @@ class _CropPageState extends State<CropPage> {
   }
 
   void _onImage(ImageInfo info, bool synchronousCall) {
-    final size = Size(info.image.width.toDouble(), info.image.height.toDouble());
     info.dispose();
     // Animated images call this for each frame.
-    if (size == _imageSize) return;
-    _imageSize = size;
-    if (!synchronousCall) setState(() {});
+    if (_imageSize != null) return;
+    setState(() => _imageSize = _originalSize);
   }
 
   void _onImageError(Object error, StackTrace? stackTrace) {
