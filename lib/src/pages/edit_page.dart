@@ -207,6 +207,7 @@ class _EditPageState extends State<EditPage> {
 
   @override
   void dispose() {
+    _onStrokeEnd();
     _playback.dispose();
     _soundStep.dispose();
     _emojis.dispose();

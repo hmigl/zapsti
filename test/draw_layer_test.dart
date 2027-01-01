@@ -157,6 +157,19 @@ void main() {
     });
   });
 
+  test("draws all strokes if the image of the finished ones can't be made", () {
+    final painter = DrawingPainter()
+      ..strokes = _scribbles(12, 10)
+      // An image without pixels is an error.
+      ..pixelRatio = 0
+      ..repaint(drawing: true);
+    for (var i = 0; i < 2; i++) {
+      final canvas = _CountingCanvas();
+      painter.paint(canvas, const Size.square(300));
+      expect(canvas.paths, hasLength(12));
+    }
+  });
+
   group("editor", () {
     late Directory root;
 
@@ -332,6 +345,31 @@ void main() {
       await tester.pump();
       expect(painter.strokes, hasLength(12));
       expect(difference(undone!, (await render())!), lessThan(.005));
+    });
+
+    testWidgets("releases the image of the finished strokes when closed while drawing", (tester) async {
+      await open(tester, [DrawLayer()..painter.strokes = _scribbles(12, 40)]);
+      await startDrawing(tester);
+      final painter = layers(tester).single.painter;
+      final size = tester.getSize(find.byType(DrawLayer));
+      final created = <ui.Image>[];
+      final disposed = <ui.Image>[];
+      ui.Image.onCreate = created.add;
+      ui.Image.onDispose = disposed.add;
+      addTearDown(() => ui.Image.onCreate = ui.Image.onDispose = null);
+      final gesture = await tester.startGesture(canvasCenter(tester));
+      await gesture.moveBy(const Offset(40, 0));
+      await gesture.moveBy(const Offset(0, 40));
+      await tester.pump();
+      expect(created, hasLength(1));
+      expect(disposed, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+      expect(disposed, created);
+      final canvas = _CountingCanvas();
+      painter.paint(canvas, size);
+      expect(canvas.paths, hasLength(13));
+      await gesture.up();
     });
 
     testWidgets("starts another stroke with a second finger", (tester) async {

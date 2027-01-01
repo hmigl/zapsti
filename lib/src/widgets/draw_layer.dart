@@ -130,11 +130,12 @@ class DrawingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (!_drawing || strokes.length < _minStrokesForImage || size.isEmpty) {
+    final useImage = _drawing && strokes.length >= _minStrokesForImage && !size.isEmpty;
+    final image = useImage ? _finishedStrokes(size) : null;
+    if (image == null) {
       _paintStrokes(canvas, strokes);
       return;
     }
-    final image = _finishedStrokes(size);
     canvas.drawImageRect(
       image,
       Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
@@ -144,19 +145,25 @@ class DrawingPainter extends CustomPainter {
     _paintStrokes(canvas, [strokes.last]);
   }
 
-  ui.Image _finishedStrokes(Size size) {
+  /// Null if the image can't be made, which isn't tried again until the next stroke.
+  ui.Image? _finishedStrokes(Size size) {
     final key = (strokes.length - 1, strokes[strokes.length - 2], size, scaleFactor, pixelRatio);
-    final finished = _finished;
-    if (finished != null && _finishedKey == key) return finished;
-    finished?.dispose();
+    if (_finishedKey == key) return _finished;
+    _finished?.dispose();
+    _finished = null;
+    _finishedKey = key;
     final recorder = ui.PictureRecorder();
     _paintStrokes(Canvas(recorder)..scale(pixelRatio), strokes.take(strokes.length - 1));
     final picture = recorder.endRecording();
-    _finishedKey = key;
     final pixels = size * pixelRatio;
-    final image = _finished = picture.toImageSync(pixels.width.ceil(), pixels.height.ceil());
-    picture.dispose();
-    return image;
+    try {
+      _finished = picture.toImageSync(pixels.width.ceil(), pixels.height.ceil());
+    } catch (e) {
+      debugPrint("Couldn't make an image of the strokes: $e");
+    } finally {
+      picture.dispose();
+    }
+    return _finished;
   }
 
   void _paintStrokes(Canvas canvas, Iterable<Stroke> strokes) {
