@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/cupertino.dart';
 import 'package:stickers/src/pages/edit_page.dart';
 
@@ -14,6 +16,7 @@ class DrawLayer extends StatelessWidget implements EditorLayer {
 
   @override
   Widget build(BuildContext context) {
+    painter.pixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
     return IgnorePointer(
       child: CustomPaint(
         painter: painter,
@@ -84,6 +87,21 @@ class DrawingPainter extends CustomPainter {
   List<Stroke> strokes = [];
   double scaleFactor = 1;
 
+  /// With fewer strokes than this, drawing all of them takes no longer than drawing an image of them.
+  static const _minStrokesForImage = 10;
+
+  /// Pixels of the screen per logical pixel.
+  double pixelRatio = 1;
+
+  /// Whether the last stroke is still being drawn.
+  bool _drawing = false;
+
+  /// All the strokes but the last one, while that one is being drawn.
+  ui.Image? _finished;
+
+  /// What [_finished] was made for.
+  (int, Stroke, Size, double, double)? _finishedKey;
+
   final _RepaintNotifier _repaint;
 
   DrawingPainter() : this._(_RepaintNotifier());
@@ -91,10 +109,58 @@ class DrawingPainter extends CustomPainter {
   DrawingPainter._(this._repaint) : super(repaint: _repaint);
 
   /// Must be called after [strokes] change, as the layer widget isn't rebuilt.
-  void repaint() => _repaint.notify();
+  ///
+  /// With [drawing], only points were added to the last stroke, and the others are drawn from an image if there are many.
+  /// Call [endStroke] once it ends: the image has the resolution of the screen, which isn't the one of the sticker, and
+  /// could be lost while the app is in the background.
+  void repaint({bool drawing = false}) {
+    _drawing = drawing;
+    if (!drawing) {
+      _finished?.dispose();
+      _finished = null;
+      _finishedKey = null;
+    }
+    _repaint.notify();
+  }
+
+  /// Draws the last stroke like the others again, if it was being drawn.
+  void endStroke() {
+    if (_drawing) repaint();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!_drawing || strokes.length < _minStrokesForImage || size.isEmpty) {
+      _paintStrokes(canvas, strokes);
+      return;
+    }
+    final image = _finishedStrokes(size);
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & Size(image.width / pixelRatio, image.height / pixelRatio),
+      Paint()..filterQuality = FilterQuality.low,
+    );
+    _paintStrokes(canvas, [strokes.last]);
+  }
+
+  ui.Image _finishedStrokes(Size size) {
+    final key = (strokes.length - 1, strokes[strokes.length - 2], size, scaleFactor, pixelRatio);
+    final finished = _finished;
+    if (finished != null && _finishedKey == key) return finished;
+    finished?.dispose();
+    final recorder = ui.PictureRecorder();
+    _paintStrokes(Canvas(recorder)..scale(pixelRatio), strokes.take(strokes.length - 1));
+    final picture = recorder.endRecording();
+    _finishedKey = key;
+    final pixels = size * pixelRatio;
+    final image = _finished = picture.toImageSync(pixels.width.ceil(), pixels.height.ceil());
+    picture.dispose();
+    return image;
+  }
+
+  void _paintStrokes(Canvas canvas, Iterable<Stroke> strokes) {
+    canvas.save();
     // Strokes are in the coordinates of the sticker.
     canvas.scale(scaleFactor);
     final paint = Paint()
@@ -116,6 +182,7 @@ class DrawingPainter extends CustomPainter {
         last = point;
       }
     }
+    canvas.restore();
   }
 
   @override
