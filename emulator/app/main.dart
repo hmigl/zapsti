@@ -27,6 +27,16 @@ void main() async {
     errors.add("$error\n${"$stack".split("\n").take(8).join("\n")}");
     return false;
   };
+  final print = debugPrint;
+  debugPrintGestureArenaDiagnostics = true;
+  debugPrintRecognizerCallbacksTrace = true;
+  debugPrint = (message, {wrapWidth}) {
+    if (message != null && (message.startsWith("Gesture arena") || message.contains(" calling "))) {
+      gestures.add(message);
+    } else {
+      print(message, wrapWidth: wrapWidth);
+    }
+  };
   debugPrint("Started at $startedAt");
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);
   server.listen((request) async {
@@ -63,6 +73,9 @@ int downs = 0, ups = 0;
 final events = <List<Object>>[];
 final moves = <List<int>>[];
 
+/// Who won each touch, and which gestures were called.
+final gestures = <String>[];
+
 /// Differs each time the app starts, also when Android only starts its activity again.
 final startedAt = DateTime.now().millisecondsSinceEpoch;
 
@@ -82,6 +95,10 @@ Future<Object?> handle(Uri uri) async {
       return result;
     case "/started":
       return startedAt;
+    case "/gestures":
+      final result = gestures.toList();
+      gestures.clear();
+      return result;
     case "/moves":
       final result = moves.toList();
       moves.clear();
