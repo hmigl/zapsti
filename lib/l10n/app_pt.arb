@@ -235,6 +235,8 @@
   "deleteThisPack": "Excluir pacote",
   "reorder": "Reordenar",
   "reorderHint": "Segure e arraste, ou toque e use as setas",
+  "reorderPacks": "Reordenar pacotes",
+  "reorderPacksHint": "Segure um pacote e arraste",
   "moveBack": "Mover para trás",
   "moveForward": "Mover para a frente",
   "exportPack": "Exportar pacote",

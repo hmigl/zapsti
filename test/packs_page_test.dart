@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show GestureSettings, PointerChange, PointerData, PointerDataPacket;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,6 +136,123 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(find.text("2 selected"), findsOneWidget);
+  });
+
+  testWidgets("packs can be dragged to another place, which is saved", (tester) async {
+    packs = [pack("First", 1), pack("Second", 1), pack("Third", 1)];
+    await open(tester);
+    await tester.tap(find.byTooltip("Reorder packs"));
+    await tester.pumpAndSettle();
+    expect(find.text("Create Pack"), findsNothing);
+    String order() => packs.map((pack) => pack.title).join(" ");
+    final height = tester.getCenter(find.text("Second")).dy - tester.getCenter(find.text("First")).dy;
+
+    Future<void> drag(Finder from, double rows, {Duration hold = Duration.zero}) async {
+      final gesture = await tester.startGesture(tester.getCenter(from));
+      await tester.pump(hold);
+      for (var i = 0; i < 4; i++) {
+        await gesture.moveBy(Offset(0, height * rows / 4));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    await drag(find.byIcon(Icons.drag_handle_rounded).first, 1);
+    expect(order(), "Second First Third");
+    await drag(find.text("Third"), -2, hold: const Duration(seconds: 1));
+    expect(order(), "Third Second First");
+
+    // Files are only written outside of the fake time.
+    String saved() {
+      final file = File("$packsDir/packs.json");
+      if (!file.existsSync()) return "";
+      return (jsonDecode(file.readAsStringSync()) as List).map((pack) => pack["title"]).join(" ");
+    }
+
+    for (var i = 0; i < 100 && saved() != order(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(saved(), order());
+
+    // Tapping a pack doesn't open it meanwhile.
+    await tester.tap(find.text("First"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Done"));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+    expect(find.text("Create Pack"), findsOneWidget);
+    expect(tester.getCenter(find.text("Third")).dy, lessThan(tester.getCenter(find.text("Second")).dy));
+  });
+
+  // The list waits for the finger to move by 21 pixels here. It used to scroll instead when it moved by just that much.
+  testWidgets("dragging the handle of a pack never scrolls the list instead", (tester) async {
+    packs = [pack("First", 1), pack("Second", 1)];
+    await open(tester);
+    const ratio = 2.625;
+    tester.view
+      ..devicePixelRatio = ratio
+      ..physicalSize = const Size(1080, 2400)
+      ..gestureSettings = const GestureSettings(physicalTouchSlop: 21);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip("Reorder packs"));
+    await tester.pumpAndSettle();
+    final height = (tester.getCenter(find.text("Second")) - tester.getCenter(find.text("First"))).distance * ratio;
+
+    // The same way as touches come from Android, in whole pixels, since rounding is what decides.
+    Future<void> drag(double step) async {
+      final start = tester.getCenter(find.byIcon(Icons.drag_handle_rounded).first) * ratio;
+      var y = start.dy.roundToDouble();
+      Future<void> send(PointerChange change, [double delta = 0]) async {
+        y += delta;
+        tester.platformDispatcher.onPointerDataPacket!(
+          PointerDataPacket(
+            data: [
+              PointerData(
+                viewId: tester.view.viewId,
+                change: change,
+                buttons: change == PointerChange.down || change == PointerChange.move ? 1 : 0,
+                physicalX: start.dx.roundToDouble(),
+                physicalY: y,
+                physicalDeltaY: delta,
+              ),
+            ],
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+
+      await send(PointerChange.add);
+      await send(PointerChange.down);
+      for (var moved = 0.0; moved < height; moved += step) {
+        await send(PointerChange.move, step);
+      }
+      await send(PointerChange.up);
+      await send(PointerChange.remove);
+      await tester.pumpAndSettle();
+    }
+
+    await drag(7);
+    expect(packs.first.title, "Second");
+    await drag(3);
+    expect(packs.first.title, "First");
+  });
+
+  testWidgets("going back leaves the reordering, which needs more than one pack", (tester) async {
+    packs = [pack("First", 1)];
+    await open(tester);
+    expect(find.byTooltip("Reorder packs"), findsNothing);
+    packs.add(pack("Second", 1));
+    homeState!.update();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip("Reorder packs"));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(2));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+    expect(find.text("Your packs"), findsOneWidget);
   });
 
   testWidgets("without packs, a pack can be created or imported", (tester) async {

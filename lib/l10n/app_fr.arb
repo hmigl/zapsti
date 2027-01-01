@@ -235,6 +235,8 @@
   "deleteThisPack": "Supprimer le pack",
   "reorder": "Réorganiser",
   "reorderHint": "Maintenez et glissez, ou touchez et utilisez les flèches",
+  "reorderPacks": "Réorganiser les packs",
+  "reorderPacksHint": "Maintenez un pack et glissez-le",
   "moveBack": "Déplacer avant",
   "moveForward": "Déplacer après",
   "exportPack": "Exporter le pack",
