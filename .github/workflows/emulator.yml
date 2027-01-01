@@ -19,18 +19,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Add main to tell what was there before.
-        ref: [test/emulator-prs-45-46-47]
+        # In parts, to finish sooner.
+        flows:
+          - drags
+          - move_stickers move_limit move_animated undo_pack time_runs_out
+          - leave_app kill_app delete_from_page delete_open_sticker reorder all_together
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.ref }}
-      - uses: actions/checkout@v4
-        with:
-          path: test_branch
-      - run: rm -rf emulator && mv test_branch/emulator emulator && rm -rf test_branch
       - uses: actions/setup-java@v4
         with:
           distribution: zulu
@@ -94,7 +91,7 @@ jobs:
           adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Use the app
-        run: timeout 2400 python3 emulator/run.py drags
+        run: TIMES=2 timeout 2400 python3 emulator/run.py ${{ matrix.flows }}
       - name: Upload the pictures and logs
         if: always()
         uses: actions/upload-artifact@v4
