@@ -281,6 +281,11 @@ def move_stickers():
     time.sleep(1)
     shot("06_edit_moved")
     others = sums("beta")
+    # Without a change, saving keeps the file.
+    text = where("text", "ZAP")
+    shell(f"input swipe {text['x']:.0f} {text['y']:.0f} {text['x'] + 120:.0f} {text['y'] + 200:.0f} 800")
+    settle()
+    shot("06b_edit_moved_changed")
     tap("text", "Save")
     until(lambda: pack("beta")["stickers"][2]["source"] != moved[0]["source"], "the edited sticker to be saved", 60)
     now = sums("beta")
@@ -320,7 +325,7 @@ def move_animated():
     time.sleep(2)
     shot("09_motion")
     hold("sticker", "motion/0_seed")
-    tap("tooltip", "Select all")
+    tap("text", "Select all")
     where("text", "24 selected")
     # The first one stays.
     tap("sticker", "motion/0_seed")
@@ -408,9 +413,13 @@ def undo_pack():
     check(order() == ALL and not missing("alpha") and not missing("beta"), "everything is there after starting again")
 
 
+def left(id):
+    """Files of a deleted pack, and its directories."""
+    return [f for f in shell(f"cd {DATA}/packs && find .").split() if re.match(rf"\./({id}|\.trash_\w+)(/|$)", f)]
+
+
 def gone(id):
-    left = [f for f in files() if f.startswith(f"./{id}/") or ".trash_" in f]
-    return pack(id) is None and not left and not in_whatsapp(id)
+    return pack(id) is None and not left(id) and not in_whatsapp(id)
 
 
 def time_runs_out():
@@ -451,8 +460,12 @@ def kill_app():
     delete_pack("Alpha")
     shell(f"am force-stop {PACKAGE}")
     check(pack("alpha") is None, "the deletion was already saved")
+    print(f"    left when it was closed: {left('alpha')}")
     start()
-    until(lambda: gone("alpha"), "starting again to finish deleting", 15)
+    try:
+        until(lambda: gone("alpha"), "starting again to finish deleting", 15)
+    finally:
+        print(f"    left after starting again: {left('alpha')}, in WhatsApp: {in_whatsapp('alpha')}")
     check(not exists("text", "Alpha"), "the pack isn't shown")
 
 
@@ -507,7 +520,11 @@ def reorder():
     until(lambda: order() == ["nearly", "beta", "alpha", "motion", "loop"], "the first pack to be third")
     settle()
     name, top = where("text", "Loop"), where("text", "Nearly")
-    shell(f"input draganddrop {name['x']:.0f} {name['y']:.0f} {name['x']:.0f} {top['y'] - 20:.0f} 2000")
+    # input draganddrop waits for the long press of Android, which is shorter than the one of Flutter.
+    points = [name["y"] + (top["y"] - 40 - name["y"]) * i / 8 for i in range(9)]
+    shell(f"input motionevent DOWN {name['x']:.0f} {points[0]:.0f}; sleep 1; "
+          + "; ".join(f"input motionevent MOVE {name['x']:.0f} {y:.0f}" for y in points[1:])
+          + f"; sleep 0.5; input motionevent UP {name['x']:.0f} {points[-1]:.0f}")
     moved = ["loop", "nearly", "beta", "alpha", "motion"]
     until(lambda: order() == moved, "holding a pack to move it too")
     check(True, "both ways of dragging are saved")
@@ -569,17 +586,39 @@ def seen_by_whatsapp_after_moving():
     tap("tooltip", "Move to another pack")
     tap("text", "Beta")
     where("text", "1 sticker moved to Beta")
-    rows = provider("stickers/alpha").strip().split("\n")
-    readable = []
-    for i in range(len(rows)):
-        data = adb("shell", f"content read --uri content://{PACKAGE}.stickercontentprovider/stickers_asset/alpha/{i}.webp | wc -c", fail=False)
-        readable.append(data.strip().split("\n")[-1])
-    print(f"    WhatsApp is still told of {len(rows)} stickers, with these sizes: {readable}")
+    config = json.loads(shell(f"cat {DATA}/sticker_packs.json"))["sticker_packs"][0]
+    names = [x["image_file"].replace("mzn_fd_", "/") for x in config["stickers"]]
+    present = [n for n in names if shell(f"test -f {n} && echo yes", fail=False).strip() == "yes"]
+    print(f"    WhatsApp is still told of {len(names)} stickers, {len(present)} of them have a file")
+
+
+def scrolled_under_the_bar():
+    """Not a check: whether the first pack can hide under the app bar, when it stays in place."""
+    seed()
+    middle = where("text", "Beta")
+    def swipe():
+        shell(f"input swipe {middle['x']:.0f} {middle['y'] + 200:.0f} {middle['x']:.0f} {middle['y'] - 500:.0f} 300")
+        time.sleep(1.5)
+    def state():
+        return {t: [(round(f["y"]), f["top"]) for f in ask("find", by="text", value=t)] for t in ("Alpha", "Nearly")}
+    print(f"    at first: {state()}")
+    tap("tooltip", "Reorder packs")
+    where("text", "Done")
+    swipe()
+    print(f"    reordering, scrolled up: {state()}")
+    shot("19_reorder_scrolled")
+    tap("text", "Done")
+    time.sleep(1)
+    print(f"    after Done: {state()}")
+    hold("text", "Nearly")
+    where("text", "1 selected")
+    swipe()
+    print(f"    selecting, which is the same on main, scrolled up: {state()}")
 
 
 HANDLE = None
 TESTS = [move_stickers, move_limit, move_animated, undo_pack, time_runs_out, leave_app, kill_app, delete_from_page,
-         delete_open_sticker, reorder, all_together, seen_by_whatsapp_after_moving]
+         delete_open_sticker, reorder, all_together, seen_by_whatsapp_after_moving, scrolled_under_the_bar]
 
 
 def main():
