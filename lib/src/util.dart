@@ -379,9 +379,7 @@ Future<void> deletePacksWithUndo(BuildContext context, List<StickerPack> toDelet
       return;
     }
     if (!await undo.future) {
-      for (final entry in trashed) {
-        await entry.delete();
-      }
+      await TrashedPack.deleteAll(trashed);
       return;
     }
     Object? error;
