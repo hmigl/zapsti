@@ -133,6 +133,43 @@ void main() {
       expect(p.stickers.map((sticker) => StickerPreviews.of(sticker.source)), everyElement(isNotNull));
     });
 
+    test("are created in the order of the packs, after the requested ones", () async {
+      final gate = Completer<void>();
+      final created = <String>[];
+      mockPreviews(gate: gate.future, created: created);
+      final [a, b, c] = packs = [pack("order_a", 3), pack("order_b", 2), pack("order_c", 2)];
+      StickerPreviews.createAll(packs);
+      // Already waiting, so they keep their place.
+      StickerPreviews.createAll([c, b]);
+      // Starts over at the end.
+      StickerPreviews.reset(b);
+      StickerPreviews.createAll([b]);
+      StickerPreviews.create(c.stickers[1].source).ignore();
+      gate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(created, [
+        for (final (p, i) in [(a, 0), (c, 1), (a, 1), (a, 2), (c, 0), (b, 0), (b, 1)]) p.stickers[i].source,
+      ]);
+    });
+
+    test("of many packs are given up without blocking the app", () async {
+      final gate = Completer<void>();
+      messenger.setMockMethodCallHandler(methods, (_) => gate.future.then((_) => false));
+      final many = [
+        for (var p = 0; p < 1000; p++)
+          StickerPack("many", "a", "many_$p", [
+            for (var i = 0; i < 30; i++) Sticker("$packsDir/many_$p/$i.webp", ["x"], null),
+          ], "1", true),
+      ];
+      StickerPreviews.createAll(many);
+      final stopwatch = Stopwatch()..start();
+      many.reversed.forEach(StickerPreviews.reset);
+      // Took seconds when each sticker was searched in the queue, and takes a few milliseconds otherwise.
+      expect(stopwatch.elapsedMilliseconds, lessThan(500));
+      gate.complete();
+      await pumpEventQueue();
+    });
+
     test("are not created while animated stickers are turned off", () async {
       final gate = Completer<void>();
       final created = <String>[];
