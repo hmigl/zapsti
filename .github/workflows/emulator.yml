@@ -19,11 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # In parts, to finish sooner.
-        flows:
-          - drags
-          - move_stickers move_limit move_animated undo_pack time_runs_out
-          - leave_app kill_app delete_from_page delete_open_sticker reorder all_together
+        # The app was closed once here, so several times, each right after Android starts.
+        flows: [move_stickers]
+        part: [1, 2, 3, 4]
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
@@ -91,7 +89,7 @@ jobs:
           adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Use the app
-        run: TIMES=2 timeout 2400 python3 emulator/run.py ${{ matrix.flows }}
+        run: TIMES=4 timeout 2400 python3 emulator/run.py ${{ matrix.flows }}
       - name: Upload the pictures and logs
         if: always()
         uses: actions/upload-artifact@v4

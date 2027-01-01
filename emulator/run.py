@@ -784,9 +784,17 @@ def main():
                 print(f"    packs: {[(p['id'], len(p['stickers'])) for p in packs()]}")
         except Exception as error:
             print(f"    {error}")
+        if problem:
+            # Says why Android or the app itself ended it.
+            info = shell(f"dumpsys activity exit-info {PACKAGE}", fail=False)
+            for line in [x.strip() for x in info.split("\n") if re.search(r"timestamp=|reason=|importance=|description=", x)][:12]:
+                print(f"    closed before: {line[:300]}")
         log = adb("logcat", "-d", "-v", "time", fail=False)
         with open(f"{OUT}/{test.__name__}.log", "w") as file:
             file.write(log)
+        if problem:
+            for line in [x for x in log.split("\n") if re.search(rf"(Killing|died|lowmemorykiller|lmkd|Force stopping|am_kill).*", x)][-12:]:
+                print(f"    {line[:260]}")
         crashes = [line for line in log.split("\n") if re.search(r"FATAL EXCEPTION|Fatal signal|ANR in " + PACKAGE, line)]
         for error in dict.fromkeys(errors):
             print(f"    error in the app: {error}")
