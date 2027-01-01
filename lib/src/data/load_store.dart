@@ -398,11 +398,16 @@ class TrashedPack {
   /// Puts the pack back where it was, and saves the packs.
   Future<void> restore() async {
     await _directory?.rename(pack.directory);
+    _putBack();
+    // They may have been deleted together with those of another pack.
+    StickerPreviews.reset(pack);
+    StickerPreviews.createAll([pack]);
+    await savePacks(packs);
+  }
+
+  void _putBack() {
     _trashedPacks.remove(this);
     packs.insert(min(_index, packs.length), pack);
-    await savePacks(packs);
-    // They may have been deleted together with those of another pack.
-    StickerPreviews.createAll([pack]);
   }
 
   /// Deletes the files of the pack, and removes it from WhatsApp.
@@ -424,7 +429,8 @@ class TrashedPack {
 
 /// Removes [toTrash] from [packs], and saves the packs.
 ///
-/// If the app stops before they are restored or deleted, [cleanUpPacks] deletes them the next time.
+/// If the app stops before they are restored or deleted, [cleanUpPacks] deletes them the next time. They are put back if
+/// this throws.
 Future<List<TrashedPack>> trashPacks(Iterable<StickerPack> toTrash) async {
   final trashed = [
     // From first to last, to put them back in the same places.
@@ -435,7 +441,14 @@ Future<List<TrashedPack>> trashPacks(Iterable<StickerPack> toTrash) async {
   packs.removeWhere(toTrash.contains);
   _trashedPacks.addAll(trashed);
   await cleanUpFinished();
-  await savePacks(packs);
+  try {
+    await savePacks(packs);
+  } catch (_) {
+    for (final entry in trashed) {
+      entry._putBack();
+    }
+    rethrow;
+  }
   for (final entry in trashed) {
     try {
       final dir = Directory(entry.pack.directory);
@@ -444,6 +457,7 @@ Future<List<TrashedPack>> trashPacks(Iterable<StickerPack> toTrash) async {
     } catch (e) {
       debugPrint("Failed to move pack directory: $e");
     }
+    StickerPreviews.reset(entry.pack);
   }
   return trashed;
 }

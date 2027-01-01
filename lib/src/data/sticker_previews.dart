@@ -136,11 +136,24 @@ abstract final class StickerPreviews {
   static Future<void> remove(String source) => _remove(relativePath(source, packsDir));
 
   static Future<void> _remove(String name) async {
+    _forget(name);
+    if (_ready.remove(name)) await _delete(name);
+  }
+
+  /// Forgets that the preview [name] has to be created, or that it couldn't be.
+  static void _forget(String name) {
     _later.remove(name);
     final request = _requests.remove(name);
     if (!_creating.contains(name)) request?.complete(null);
     _unavailable.remove(name);
-    if (_ready.remove(name)) await _delete(name);
+  }
+
+  /// Gives up on the missing previews of [pack], so that they can be created later. Must be called when its files were
+  /// moved away, as creating them then fails, and once they are back.
+  static void reset(StickerPack pack) {
+    for (final sticker in pack.stickers) {
+      _forget(relativePath(sticker.source, packsDir));
+    }
   }
 
   static Future<void> _delete(String name) async {
