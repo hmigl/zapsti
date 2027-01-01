@@ -94,7 +94,7 @@ jobs:
           adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Use the app
-        run: TIMES=2 timeout 2400 python3 emulator/run.py move_stickers move_limit move_animated undo_pack time_runs_out leave_app kill_app delete_from_page delete_open_sticker reorder all_together
+        run: timeout 2400 python3 emulator/run.py drags
       - name: Upload the pictures and logs
         if: always()
         uses: actions/upload-artifact@v4

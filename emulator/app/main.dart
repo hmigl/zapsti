@@ -40,6 +40,7 @@ void main() async {
     await request.response.close();
   });
   GestureBinding.instance.pointerRouter.addGlobalRoute((event) {
+    if (event is PointerMoveEvent) moves.add([event.timeStamp.inMilliseconds, event.position.dx.round(), event.position.dy.round()]);
     if (event is! PointerMoveEvent) {
       events.add([
         "${event.runtimeType}".replaceAll(RegExp("^_Transformed|Event"), ""),
@@ -59,6 +60,7 @@ int downs = 0, ups = 0;
 
 /// Kind, time it happened, time it was handled, and height on the screen.
 final events = <List<Object>>[];
+final moves = <List<int>>[];
 
 Future<Object?> handle(Uri uri) async {
   final query = uri.queryParameters;
@@ -73,6 +75,10 @@ Future<Object?> handle(Uri uri) async {
     case "/events":
       final result = events.toList();
       events.clear();
+      return result;
+    case "/moves":
+      final result = moves.toList();
+      moves.clear();
       return result;
     case "/touches":
       return [downs, ups];

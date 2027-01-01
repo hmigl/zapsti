@@ -693,10 +693,43 @@ def reliability():
         print(f"    {kind}: { {r: found.count(r) for r in sorted(set(found))} }")
 
 
+def drags():
+    """Not a check: how often dragging a pack by its handle does nothing, and what the app got then."""
+    seed()
+    results = {"just entered": [], "again": []}
+    for attempt in range(40):
+        kind = "just entered" if attempt % 2 == 0 else "again"
+        if kind == "just entered":
+            tap("tooltip", "Reorder packs")
+            where("text", "Done")
+            settle()
+            if attempt % 4 == 0:
+                shot("drags")
+        before = order()
+        first, third = where("icon", HANDLE, 0), where("icon", HANDLE, 2)
+        ask("events"), ask("moves")
+        shell(f"input swipe {first['x']:.0f} {first['y']:.0f} {third['x']:.0f} {third['y'] + third['h']:.0f} 1500")
+        expected = before[1:3] + before[:1] + before[3:]
+        end = time.time() + 4
+        while order() != expected and time.time() < end:
+            time.sleep(0.2)
+        after = order()
+        results[kind].append("ok" if after == expected else "nothing" if after == before else "elsewhere")
+        if after != expected:
+            got = ask("moves")
+            print(f"    {attempt} {kind}: {before} became {after}; from {first} to {third}; {ask('events')}; {len(got)} moves: {got[:4]} ... {got[-3:]}")
+        if kind == "again":
+            tap("text", "Done")
+            where("text", "Create Pack")
+            settle()
+    for kind, found in results.items():
+        print(f"    {kind}: { {r: found.count(r) for r in sorted(set(found))} }")
+
+
 HANDLE = None
 TESTS = [move_stickers, move_limit, move_animated, undo_pack, time_runs_out, leave_app, kill_app, delete_from_page,
          delete_open_sticker, reorder, all_together, seen_by_whatsapp_after_moving, scrolled_under_the_bar,
-         kill_right_after_saving, reliability]
+         kill_right_after_saving, reliability, drags]
 
 
 def main():
