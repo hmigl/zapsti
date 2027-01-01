@@ -83,7 +83,7 @@ jobs:
           adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Use the app
-        run: timeout 1500 python3 emulator/run.py
+        run: TIMES=2 timeout 2100 python3 emulator/run.py
       - name: Upload the pictures and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -95,14 +95,20 @@ jobs:
             /tmp/emulator.log
           if-no-files-found: ignore
 
-  # The monkey that the project already has, see fuzz/run.dart.
+  # The monkey that the project already has, see fuzz/run.dart. On main too, to tell what was there before.
   monkey:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [test/emulator-prs-45-46-47, main]
     timeout-minutes: 50
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: zulu
@@ -153,11 +159,11 @@ jobs:
           adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Use the app at random
-        run: timeout 1500 dart run fuzz/run.dart --no-build --minutes=10 --seed=454647
-      - name: Upload the report
+        run: timeout 1500 dart run fuzz/run.dart --no-build --minutes=12 --seed=454647
+      - name: Show the report
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: monkey
-          path: build/fuzz
-          if-no-files-found: ignore
+        run: |
+          echo "REPORT of ${{ matrix.ref }}"
+          cat build/fuzz/report.md
+          echo "KILLED"
+          grep -hE "lowmemorykiller|lmkd|Killing [0-9]+:io.github.hmigl|Process io.github.hmigl.zapsti .*(died|exited)|am_kill|OutOfMemory" build/fuzz/session_*.log | tail -40

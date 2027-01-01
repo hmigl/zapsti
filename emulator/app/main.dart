@@ -39,8 +39,15 @@ void main() async {
     request.response.write(jsonEncode(result));
     await request.response.close();
   });
+  GestureBinding.instance.pointerRouter.addGlobalRoute((event) {
+    if (event is PointerDownEvent) downs++;
+    if (event is PointerUpEvent) ups++;
+  });
   app.main();
 }
+
+/// Touches that reached the app, as the emulator can lose some.
+int downs = 0, ups = 0;
 
 Future<Object?> handle(Uri uri) async {
   final query = uri.queryParameters;
@@ -52,6 +59,8 @@ Future<Object?> handle(Uri uri) async {
         for (final entry in all())
           if (entry.widget is Text && isOnTop(entry)) (entry.widget as Text).data ?? (entry.widget as Text).textSpan?.toPlainText(),
       ];
+    case "/touches":
+      return [downs, ups];
     case "/errors":
       return errors;
     case "/packs":

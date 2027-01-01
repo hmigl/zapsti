@@ -82,18 +82,37 @@ def settle():
     time.sleep(0.5)
 
 
+def touch(command):
+    """Touches the screen, again only if the emulator lost it: what reached the app once has to work."""
+    before = ask("touches")
+    for attempt in range(4):
+        shell(command)
+        if "HOME" in command:
+            return
+        end = time.time() + 2
+        while time.time() < end:
+            downs, ups = ask("touches")
+            if downs > before[0] and ups > before[1]:
+                return
+            time.sleep(0.1)
+        print(f"    the emulator lost a touch ({downs - before[0]} down, {ups - before[1]} up): {command[:60]}")
+        if downs > before[0]:
+            return
+    raise Failed("the emulator takes no touches")
+
+
 def tap(by, value, index=0):
     where(by, value, index)
     settle()
     at = where(by, value, index)
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}")
 
 
 def hold(by, value, index=0):
     where(by, value, index)
     settle()
     at = where(by, value, index)
-    shell(f"input swipe {at['x']:.0f} {at['y']:.0f} {at['x']:.0f} {at['y']:.0f} 800")
+    touch(f"input swipe {at['x']:.0f} {at['y']:.0f} {at['x']:.0f} {at['y']:.0f} 800")
 
 
 def back():
@@ -283,7 +302,7 @@ def move_stickers():
     others = sums("beta")
     # Without a change, saving keeps the file.
     text = where("text", "ZAP")
-    shell(f"input swipe {text['x']:.0f} {text['y']:.0f} {text['x'] + 120:.0f} {text['y'] + 200:.0f} 800")
+    touch(f"input swipe {text['x']:.0f} {text['y']:.0f} {text['x'] + 120:.0f} {text['y'] + 200:.0f} 800")
     settle()
     shot("06b_edit_moved_changed")
     tap("text", "Save")
@@ -400,14 +419,14 @@ def undo_pack():
     shot("12_pack_deleted")
     check(in_whatsapp("alpha"), "WhatsApp keeps it while it can be undone")
     at = where("text", "Undo", seconds=3)
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}")
     until(lambda: order() == ALL, "the pack to come back to the same place")
     check(sums("alpha") == before and not missing("alpha"), "it came back with the same stickers")
     time.sleep(8)
     check(in_whatsapp("alpha") and order() == ALL, "it's still there, also in WhatsApp, once the time is over")
     delete_pack("Alpha", "Beta")
     at = where("text", "Undo", seconds=3)
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}")
     until(lambda: order() == ALL, "both packs to come back to the same places")
     restart()
     check(order() == ALL and not missing("alpha") and not missing("beta"), "everything is there after starting again")
@@ -448,7 +467,7 @@ def leave_app():
     # Bringing one back before leaving has to last.
     delete_pack("Beta")
     at = where("text", "Undo", seconds=3)
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}; input keyevent HOME")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}; input keyevent HOME")
     time.sleep(3)
     start(wait=False)
     until(lambda: order() == ALL[1:] and not missing("beta"), "a pack brought back just before leaving to stay")
@@ -497,7 +516,7 @@ def delete_from_page():
     where("text", "1 pack deleted")
     shot("14_deleted_from_page")
     at = where("text", "Undo", seconds=3)
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}")
     until(lambda: order() == ALL and not missing("beta"), "the pack to come back")
     where("text", "Beta")
     check(True, "it's in the list again")
@@ -515,7 +534,7 @@ def delete_open_sticker():
     shot("16_sticker_deleted")
     check(count("alpha") == 5, "it's deleted without asking")
     at = where("text", "Undo", seconds=3)
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}")
     until(lambda: [s["source"] for s in pack("alpha")["stickers"]] == before, "it to come back to the same place")
     check(not missing("alpha"), "its file is still there")
     time.sleep(1)
@@ -534,13 +553,13 @@ def reorder():
     settle()
     shot("17_reorder")
     first, third = where("icon", HANDLE, 0), where("icon", HANDLE, 2)
-    shell(f"input swipe {first['x']:.0f} {first['y']:.0f} {third['x']:.0f} {third['y'] + third['h']:.0f} 1500")
+    touch(f"input swipe {first['x']:.0f} {first['y']:.0f} {third['x']:.0f} {third['y'] + third['h']:.0f} 1500")
     until(lambda: order() == ["nearly", "beta", "alpha", "motion", "loop"], "the first pack to be third")
     settle()
     name, top = where("text", "Loop"), where("text", "Nearly")
     # input draganddrop waits for the long press of Android, which is shorter than the one of Flutter.
     points = [name["y"] + (top["y"] - 40 - name["y"]) * i / 8 for i in range(9)]
-    shell(f"input motionevent DOWN {name['x']:.0f} {points[0]:.0f}; sleep 1; "
+    touch(f"input motionevent DOWN {name['x']:.0f} {points[0]:.0f}; sleep 1; "
           + "; ".join(f"input motionevent MOVE {name['x']:.0f} {y:.0f}" for y in points[1:])
           + f"; sleep 0.5; input motionevent UP {name['x']:.0f} {points[-1]:.0f}")
     moved = ["loop", "nearly", "beta", "alpha", "motion"]
@@ -580,16 +599,16 @@ def all_together():
     where("text", "Delete Alpha?")
     settle()
     at, button = where("text", "Delete"), where
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}")
     where("text", "1 pack deleted")
     at = where("tooltip", "Reorder packs")
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}")
     at = where("text", "Undo", seconds=4)
-    shell(f"input tap {at['x']:.0f} {at['y']:.0f}")
+    touch(f"input tap {at['x']:.0f} {at['y']:.0f}")
     until(lambda: order() == ["alpha", "nearly", "motion", "loop"], "undoing while reordering")
     settle()
     first, second = where("icon", HANDLE, 0), where("icon", HANDLE, 1)
-    shell(f"input swipe {first['x']:.0f} {first['y']:.0f} {second['x']:.0f} {second['y'] + second['h']:.0f} 1200")
+    touch(f"input swipe {first['x']:.0f} {first['y']:.0f} {second['x']:.0f} {second['y'] + second['h']:.0f} 1200")
     until(lambda: order() == ["nearly", "alpha", "motion", "loop"], "the pack that came back to be moved")
     tap("text", "Done")
     restart()
@@ -615,7 +634,7 @@ def scrolled_under_the_bar():
     seed()
     middle = where("text", "Beta")
     def swipe():
-        shell(f"input swipe {middle['x']:.0f} {middle['y'] + 200:.0f} {middle['x']:.0f} {middle['y'] - 500:.0f} 300")
+        touch(f"input swipe {middle['x']:.0f} {middle['y'] + 200:.0f} {middle['x']:.0f} {middle['y'] - 500:.0f} 300")
         time.sleep(1.5)
     def state():
         return {t: [(round(f["y"]), f["top"]) for f in ask("find", by="text", value=t)] for t in ("Alpha", "Nearly")}
@@ -653,9 +672,8 @@ def main():
     prepare()
     names = sys.argv[1:]
     failures = []
-    for test in TESTS:
-        if names and test.__name__ not in names:
-            continue
+    chosen = [test for test in TESTS if not names or test.__name__ in names]
+    for test in chosen * int(os.environ.get("TIMES", "1")):
         print(f"=== {test.__name__}", flush=True)
         adb("logcat", "-c", fail=False)
         begin = time.time()
