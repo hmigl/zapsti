@@ -231,6 +231,8 @@
   "deleteThisPack": "Pack löschen",
   "reorder": "Neu anordnen",
   "reorderHint": "Halten und ziehen, oder antippen und Pfeile nutzen",
+  "reorderPacks": "Packs neu anordnen",
+  "reorderPacksHint": "Halte ein Pack und ziehe es",
   "moveBack": "Nach vorne verschieben",
   "moveForward": "Nach hinten verschieben",
   "exportPack": "Pack exportieren",
