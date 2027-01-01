@@ -19,8 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Main too, to tell what was there before.
-        ref: [test/emulator-prs-45-46-47, main]
+        # Add main to tell what was there before.
+        ref: [test/emulator-prs-45-46-47]
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
@@ -94,7 +94,7 @@ jobs:
           adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Use the app
-        run: timeout 2100 python3 emulator/run.py reliability
+        run: TIMES=2 timeout 2400 python3 emulator/run.py move_stickers move_limit move_animated undo_pack time_runs_out leave_app kill_app delete_from_page delete_open_sticker reorder all_together
       - name: Upload the pictures and logs
         if: always()
         uses: actions/upload-artifact@v4

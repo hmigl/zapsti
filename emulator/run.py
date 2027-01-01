@@ -129,7 +129,9 @@ def start(wait=True):
     if wait:
         until(lambda: ask("lifecycle") == "AppLifecycleState.resumed", "the app to start", 90)
         where("text", "Create Pack", seconds=60)
-        time.sleep(1)
+        # Touches right after starting often do nothing on this emulator, on main too: Android still animates the window,
+        # which moves them, and the debug build is slow at first. See reliability.
+        time.sleep(6)
 
 
 def restart():
