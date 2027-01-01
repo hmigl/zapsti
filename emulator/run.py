@@ -469,6 +469,24 @@ def kill_app():
     check(not exists("text", "Alpha"), "the pack isn't shown")
 
 
+def kill_right_after_saving():
+    """Not a check: what stays if the app is closed right after packs.json was saved, before the files are moved."""
+    for attempt in range(5):
+        seed()
+        hold("text", "Alpha")
+        where("text", "1 selected")
+        tap("text", "Delete")
+        where("text", "Delete Alpha?")
+        settle()
+        at = where("text", "Delete")
+        shell(f"input tap {at['x']:.0f} {at['y']:.0f} & while grep -q 'alpha/0_seed' {DATA}/packs/packs.json; do :; done; "
+              f"kill -9 $(pidof {PACKAGE})", fail=False)
+        closed = left("alpha")[:2]
+        start()
+        time.sleep(4)
+        print(f"    {attempt}: when closed {closed}, after starting again {left('alpha')[:2]}, in packs.json: {pack('alpha') is not None}")
+
+
 def delete_from_page():
     seed()
     tap("text", "Beta")
@@ -618,7 +636,8 @@ def scrolled_under_the_bar():
 
 HANDLE = None
 TESTS = [move_stickers, move_limit, move_animated, undo_pack, time_runs_out, leave_app, kill_app, delete_from_page,
-         delete_open_sticker, reorder, all_together, seen_by_whatsapp_after_moving, scrolled_under_the_bar]
+         delete_open_sticker, reorder, all_together, seen_by_whatsapp_after_moving, scrolled_under_the_bar,
+         kill_right_after_saving]
 
 
 def main():

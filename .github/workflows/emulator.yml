@@ -83,7 +83,7 @@ jobs:
           adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Use the app
-        run: timeout 1500 python3 emulator/run.py move_stickers move_animated kill_app reorder seen_by_whatsapp_after_moving scrolled_under_the_bar
+        run: timeout 1500 python3 emulator/run.py
       - name: Upload the pictures and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -93,4 +93,71 @@ jobs:
             build/emulator/*.png
             build/emulator/*.log
             /tmp/emulator.log
+          if-no-files-found: ignore
+
+  # The monkey that the project already has, see fuzz/run.dart.
+  monkey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        id: flutter
+        with:
+          channel: stable
+          cache: true
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ steps.flutter.outputs.VERSION }}-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-${{ steps.flutter.outputs.VERSION }}-
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm; nproc; free -g; df -h .
+      - name: Download the emulator and Android
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "system-images;android-34;google_apis;x86_64" > /tmp/sdk.log 2>&1 || (tail -20 /tmp/sdk.log; exit 1)
+      - name: Create the emulator
+        run: |
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n test -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          config="$ANDROID_AVD_HOME/test.avd/config.ini"
+          sed -i '/^disk.dataPartition.size/d;/^hw.ramSize/d;/^hw.cpu.ncore/d' "$config"
+          printf 'disk.dataPartition.size=8G\nhw.ramSize=4096\nhw.cpu.ncore=3\n' >> "$config"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x test
+      - name: Build the app
+        run: |
+          flutter pub get
+          echo 'String fontsKey = "";' > lib/src/api_keys.dart
+          flutter build apk --debug --target=fuzz/app/main.dart --target-platform=android-x64
+        env:
+          GRADLE_OPTS: -Dorg.gradle.caching=true
+      - name: Start the emulator
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot > /tmp/emulator.log 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 300 adb wait-for-device || (tail -30 /tmp/emulator.log; exit 1)
+          timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done' || (tail -30 /tmp/emulator.log; exit 1)
+          sleep 10
+          adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Use the app at random
+        run: timeout 1500 dart run fuzz/run.dart --no-build --minutes=10 --seed=454647
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monkey
+          path: build/fuzz
           if-no-files-found: ignore
