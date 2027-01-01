@@ -353,6 +353,29 @@ void main() {
     await work(tester);
   });
 
+  testWidgets("deleting a sticker that is open can be undone too", (tester) async {
+    await open(tester, 3);
+    // The dialog loads it.
+    File(pack.stickers[1].source).writeAsBytesSync(
+      base64Decode("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA="),
+    );
+    await tester.tap(sticker(1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip("Delete sticker"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(StickerDialog), findsNothing);
+    expect(order(), "0 2");
+    await work(tester);
+    expect(files(), "0 1 2");
+
+    await tester.tap(find.text("Undo"));
+    await tester.pumpAndSettle();
+    expect(order(), "0 1 2");
+    await work(tester);
+  });
+
   testWidgets("opening a sticker gives up on undoing, as the editor would save over another one", (tester) async {
     await open(tester, 3);
     // The dialog loads it.
@@ -367,6 +390,33 @@ void main() {
     expect(find.text("Undo"), findsNothing);
     await work(tester);
     expect(files(), "1 2");
+  });
+
+  testWidgets("a deleted pack can be brought back after leaving its page", (tester) async {
+    await open(tester, 3);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.pushReplacement(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+    navigator.push(MaterialPageRoute<void>(builder: (_) => StickerPackPage(pack, () {})));
+    await tester.pumpAndSettle();
+    // Its own message must not be taken for the one about the pack.
+    await delete(tester, [0]);
+    await menu(tester, "Delete pack");
+    await tester.tap(find.descendant(of: find.byType(DeleteConfirmDialog), matching: find.text("Delete")));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(packs, isEmpty);
+    expect(find.byType(StickerPackPage), findsNothing);
+    expect(find.text("1 pack deleted"), findsOneWidget);
+    await work(tester);
+
+    await tester.tap(find.text("Undo"));
+    await work(tester);
+    await tester.pumpAndSettle();
+    await work(tester);
+    expect(packs, [pack]);
+    expect(order(), "1 2");
   });
 
   testWidgets("leaving the pack gives up on undoing", (tester) async {

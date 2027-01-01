@@ -14,6 +14,7 @@ import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/progress_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pack_issues.dart';
+import 'package:stickers/src/widgets/undo_snack_bar.dart';
 import 'package:whatsapp_stickers_plus/exceptions.dart';
 import 'package:whatsapp_stickers_plus/whatsapp_stickers.dart';
 
@@ -320,4 +321,31 @@ Future<void> showUnsupportedFormatDialog(BuildContext context) {
       message: AppLocalizations.of(context)!.checkIfFileValid,
     ),
   );
+}
+
+/// Deletes [toDelete], and lets the user undo it for a while before their files are gone.
+///
+/// They are removed from [packs] right away.
+Future<void> deletePacksWithUndo(BuildContext context, List<StickerPack> toDelete) async {
+  final trashing = trashPacks(toDelete);
+  var undone = false;
+  final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+  final snackBar = messenger.showSnackBar(
+    undoSnackBar(
+      context,
+      message: AppLocalizations.of(context)!.packsDeleted(toDelete.length),
+      onUndo: () async {
+        undone = true;
+        for (final trashed in await trashing) {
+          await trashed.restore();
+        }
+        homeState?.update();
+      },
+    ),
+  );
+  await snackBar.closed;
+  if (undone) return;
+  for (final trashed in await trashing) {
+    await trashed.delete();
+  }
 }

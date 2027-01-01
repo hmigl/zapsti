@@ -90,11 +90,17 @@ class StickerPackPageState extends State<StickerPackPage> {
     }
     // The editor finds the sticker by its index, which undoing would change.
     _dismissUndo();
-    showDialog(
+    final sticker = _stickers[index];
+    showDialog<bool>(
       context: context,
       builder: ((context) => StickerDialog(widget.pack, index)),
-    ).then((_) {
-      if (mounted) setState(() {});
+    ).then((isDeleted) {
+      if (!mounted) return;
+      if (isDeleted == true) {
+        _deleteStickers([sticker]);
+      } else {
+        setState(() {});
+      }
     });
   }
 
@@ -200,8 +206,8 @@ class StickerPackPageState extends State<StickerPackPage> {
     if (_stickers.indexOf(sticker) != _draggedFrom) widget.pack.onEdit();
   }
 
-  Future<void> _deleteSelectedStickers() async {
-    final selected = [for (final index in _selectedIndices) _stickers[index]];
+  /// Deletes [selected] from the pack, and lets the user undo it for a while.
+  Future<void> _deleteStickers(List<Sticker> selected) async {
     // The files would look unused until it is undone.
     await cleanUpFinished();
     if (!mounted) return;
@@ -263,12 +269,12 @@ class StickerPackPageState extends State<StickerPackPage> {
       builder: (context) => DeleteConfirmDialog(widget.pack.title),
     );
     if (!mounted || value != true) return;
-    // Its stickers can't be brought back anymore.
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    packs.remove(widget.pack);
+    // Stickers deleted before can't be brought back anymore, and leaving must not take back the offer to undo this.
+    _undoMessage = null;
+    final deleting = deletePacksWithUndo(context, [widget.pack]);
     widget.deleteCallback();
     Navigator.of(context).pop();
-    await deletePack(widget.pack);
+    await deleting;
   }
 
   Future<void> _exportPack() async {
@@ -412,7 +418,7 @@ class StickerPackPageState extends State<StickerPackPage> {
         ),
         FilledButton.tonal(
           style: FilledButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-          onPressed: _deleteSelectedStickers,
+          onPressed: () => _deleteStickers([for (final index in _selectedIndices) _stickers[index]]),
           child: FittedLabel(localizations.delete),
         ),
       ];

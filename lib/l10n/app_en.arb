@@ -355,6 +355,14 @@
       }
     }
   },
+  "packsDeleted": "{count, plural, =1{1 pack deleted} other{{count} packs deleted}}",
+  "@packsDeleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "stickerNumber": "Sticker {number}",
   "@stickerNumber": {
     "placeholders": {
