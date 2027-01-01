@@ -653,10 +653,48 @@ def scrolled_under_the_bar():
     print(f"    selecting, which is the same on main, scrolled up: {state()}")
 
 
+def reliability():
+    """Not a check: how often a touch does nothing, or something else, on this emulator. To compare with main."""
+    seed()
+    results = {}
+
+    def outcome():
+        end = time.time() + 2.5
+        while time.time() < end:
+            if exists("text", "1 selected"):
+                return "selected"
+            if exists("text", "6 of 30 stickers"):
+                return "opened"
+            time.sleep(0.25)
+        return "nothing"
+
+    for kind, times in (("cold hold", 10), ("cold tap", 10), ("warm hold", 20), ("warm tap", 20)):
+        for _ in range(times):
+            if kind.startswith("cold"):
+                restart()
+            at = where("text", "Alpha")
+            settle()
+            at = where("text", "Alpha")
+            ask("events")
+            spot = f"{at['x']:.0f} {at['y']:.0f}"
+            shell(f"input swipe {spot} {spot} 800" if "hold" in kind else f"input tap {spot}")
+            result = outcome()
+            results.setdefault(kind, []).append(result)
+            expected = "selected" if "hold" in kind else "opened"
+            if result != expected:
+                print(f"    {kind} gave {result}: {ask('events')}, {ask('texts')[:3]}")
+            if result != "nothing":
+                back()
+                where("text", "Create Pack")
+                settle()
+    for kind, found in results.items():
+        print(f"    {kind}: { {r: found.count(r) for r in sorted(set(found))} }")
+
+
 HANDLE = None
 TESTS = [move_stickers, move_limit, move_animated, undo_pack, time_runs_out, leave_app, kill_app, delete_from_page,
          delete_open_sticker, reorder, all_together, seen_by_whatsapp_after_moving, scrolled_under_the_bar,
-         kill_right_after_saving]
+         kill_right_after_saving, reliability]
 
 
 def main():

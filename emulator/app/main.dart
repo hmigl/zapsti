@@ -40,6 +40,14 @@ void main() async {
     await request.response.close();
   });
   GestureBinding.instance.pointerRouter.addGlobalRoute((event) {
+    if (event is! PointerMoveEvent) {
+      events.add([
+        "${event.runtimeType}".replaceAll(RegExp("^_Transformed|Event"), ""),
+        event.timeStamp.inMilliseconds,
+        DateTime.now().millisecondsSinceEpoch % 1000000,
+        event.position.dy.round(),
+      ]);
+    }
     if (event is PointerDownEvent) downs++;
     if (event is PointerUpEvent) ups++;
   });
@@ -48,6 +56,9 @@ void main() async {
 
 /// Touches that reached the app, as the emulator can lose some.
 int downs = 0, ups = 0;
+
+/// Kind, time it happened, time it was handled, and height on the screen.
+final events = <List<Object>>[];
 
 Future<Object?> handle(Uri uri) async {
   final query = uri.queryParameters;
@@ -59,6 +70,10 @@ Future<Object?> handle(Uri uri) async {
         for (final entry in all())
           if (entry.widget is Text && isOnTop(entry)) (entry.widget as Text).data ?? (entry.widget as Text).textSpan?.toPlainText(),
       ];
+    case "/events":
+      final result = events.toList();
+      events.clear();
+      return result;
     case "/touches":
       return [downs, ups];
     case "/errors":
