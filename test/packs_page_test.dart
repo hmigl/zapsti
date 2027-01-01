@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show GestureSettings, PointerChange, PointerData, PointerDataPacket;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -183,6 +184,59 @@ void main() {
     expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
     expect(find.text("Create Pack"), findsOneWidget);
     expect(tester.getCenter(find.text("Third")).dy, lessThan(tester.getCenter(find.text("Second")).dy));
+  });
+
+  // The list waits for the finger to move by 21 pixels here. It used to scroll instead when it moved by just that much.
+  testWidgets("dragging the handle of a pack never scrolls the list instead", (tester) async {
+    packs = [pack("First", 1), pack("Second", 1)];
+    await open(tester);
+    const ratio = 2.625;
+    tester.view
+      ..devicePixelRatio = ratio
+      ..physicalSize = const Size(1080, 2400)
+      ..gestureSettings = const GestureSettings(physicalTouchSlop: 21);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip("Reorder packs"));
+    await tester.pumpAndSettle();
+    final height = (tester.getCenter(find.text("Second")) - tester.getCenter(find.text("First"))).distance * ratio;
+
+    // The same way as touches come from Android, in whole pixels, since rounding is what decides.
+    Future<void> drag(double step) async {
+      final start = tester.getCenter(find.byIcon(Icons.drag_handle_rounded).first) * ratio;
+      var y = start.dy.roundToDouble();
+      Future<void> send(PointerChange change, [double delta = 0]) async {
+        y += delta;
+        tester.platformDispatcher.onPointerDataPacket!(
+          PointerDataPacket(
+            data: [
+              PointerData(
+                viewId: tester.view.viewId,
+                change: change,
+                buttons: change == PointerChange.down || change == PointerChange.move ? 1 : 0,
+                physicalX: start.dx.roundToDouble(),
+                physicalY: y,
+                physicalDeltaY: delta,
+              ),
+            ],
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+
+      await send(PointerChange.add);
+      await send(PointerChange.down);
+      for (var moved = 0.0; moved < height; moved += step) {
+        await send(PointerChange.move, step);
+      }
+      await send(PointerChange.up);
+      await send(PointerChange.remove);
+      await tester.pumpAndSettle();
+    }
+
+    await drag(7);
+    expect(packs.first.title, "Second");
+    await drag(3);
+    expect(packs.first.title, "First");
   });
 
   testWidgets("going back leaves the reordering, which needs more than one pack", (tester) async {
