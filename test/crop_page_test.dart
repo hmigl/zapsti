@@ -93,6 +93,12 @@ void main() {
     expect(crops, [const Rect.fromLTWH(0, 0, 3072, 4096)]);
   });
 
+  testWidgets("a long screenshot stays wide enough to read", (tester) async {
+    final shown = await crop(tester, width: 1080, height: 12000);
+    expect(shown, const Size(532, 5912));
+    expect(crops, [const Rect.fromLTWH(0, 0, 1080, 12000)]);
+  });
+
   testWidgets("a small photo is shown as it is", (tester) async {
     expect(await crop(tester, width: 80, height: 60), const Size(80, 60));
     expect(crops, [const Rect.fromLTWH(0, 0, 80, 60)]);

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:stickers/generated/intl/app_localizations.dart';
@@ -33,17 +34,14 @@ class CropPage extends StatefulWidget {
 }
 
 class _CropPageState extends State<CropPage> {
-  /// Longest side of the image shown, as a photo takes up to 200 MB of memory at its full size.
+  /// Most pixels of the image shown, as a photo takes up to 200 MB of memory at its full size.
   ///
-  /// A quarter of it still has as many pixels as a sticker. The sticker itself is cropped from the original file.
-  static const _previewSide = 2048;
+  /// Not a limit for its sides, which would make a long screenshot too narrow to read. The sticker itself is cropped
+  /// from the original file.
+  static const _previewPixels = 2048 * 1536;
 
-  late final ImageProvider _image = ResizeImage(
-    FileImage(File(widget.imagePath)),
-    width: _previewSide,
-    height: _previewSide,
-    policy: ResizeImagePolicy.fit,
-  );
+  /// The image shown, once the size of the original is known.
+  late final ImageProvider _image;
   late final _imageListener = ImageStreamListener(_onImage, onError: _onImageError);
   ImageStream? _imageStream;
 
@@ -79,6 +77,12 @@ class _CropPageState extends State<CropPage> {
       return;
     }
     if (!mounted) return;
+    final scale = min(1.0, sqrt(_previewPixels / (_originalSize.width * _originalSize.height)));
+    _image = ResizeImage(
+      FileImage(File(widget.imagePath)),
+      width: max(1, (_originalSize.width * scale).round()),
+      height: max(1, (_originalSize.height * scale).round()),
+    );
     _imageStream = _image.resolve(ImageConfiguration.empty)..addListener(_imageListener);
   }
 
