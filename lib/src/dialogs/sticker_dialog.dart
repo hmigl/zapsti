@@ -3,7 +3,6 @@ import 'package:stickers/generated/intl/app_localizations.dart';
 import 'package:stickers/src/checker_painter.dart';
 import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
-import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/export_sticker_dialog.dart';
 import 'package:stickers/src/pages/crop_page.dart';
 import 'package:stickers/src/sound/sticker_playback.dart';
@@ -11,6 +10,8 @@ import 'package:stickers/src/util.dart';
 import 'package:stickers/src/widgets/sticker_view.dart';
 
 /// Shows a sticker like WhatsApp does, with its sound when it's tapped, and what can be done with it.
+///
+/// Returns true if the sticker should be deleted, which is up to the page below, as it lets the user undo it.
 class StickerDialog extends StatefulWidget {
   final StickerPack pack;
   final int index;
@@ -157,19 +158,8 @@ class _StickerDialogState extends State<StickerDialog> {
     await exportStickersWithProgress(context, [_sticker], format, packTitle: widget.pack.title);
   }
 
-  Future<void> _delete() async {
+  void _delete() {
     _playback.stop();
-    final isConfirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => DeleteConfirmDialog.titled(AppLocalizations.of(context)!.deleteSticker),
-    );
-    if (isConfirmed != true || !mounted) return;
-    widget.pack.stickers.remove(_sticker);
-    // Older versions used a sticker as tray icon.
-    if (_sticker.source == widget.pack.trayIcon) widget.pack.trayIcon = null;
-    Navigator.of(context).pop();
-    // Only deleted once packs.json no longer refers to them.
-    await widget.pack.onEdit();
-    await deleteStickerFiles(_sticker);
+    Navigator.of(context).pop(true);
   }
 }

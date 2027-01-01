@@ -114,6 +114,25 @@ void main() {
       expect(File("$previewsDir/other/0.webp").existsSync(), isTrue);
     });
 
+    test("are created after bringing back a pack deleted before they were", () async {
+      final gate = Completer<void>();
+      final created = <String>[];
+      mockPreviews(gate: gate.future, created: created);
+      final p = pack("restored", 3);
+      packs = [p];
+      StickerPreviews.createAll(packs);
+      await pumpEventQueue();
+      final [trashed] = await trashPacks([p]);
+      // The page of the pack is still closing, and asks for one whose file is gone.
+      final failing = StickerPreviews.create(p.stickers[1].source);
+      gate.complete();
+      await failing;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await trashed.restore();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(p.stickers.map((sticker) => StickerPreviews.of(sticker.source)), everyElement(isNotNull));
+    });
+
     test("are not created while animated stickers are turned off", () async {
       final gate = Completer<void>();
       final created = <String>[];

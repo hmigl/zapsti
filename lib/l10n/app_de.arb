@@ -225,6 +225,7 @@
   "stickersOfLimit": "{count} von {limit} Stickern",
   "packFull": "{count} von {limit} Stickern · Pack voll",
   "stickersDeleted": "{count, plural, =1{1 Sticker gelöscht} other{{count} Sticker gelöscht}}",
+  "packsDeleted": "{count, plural, =1{1 Pack gelöscht} other{{count} Packs gelöscht}}",
   "stickerNumber": "Sticker {number}",
   "emptyPack": "Dieses Pack ist noch langweilig",
   "emptyPackHint": "Beginne mit einem Foto.",
