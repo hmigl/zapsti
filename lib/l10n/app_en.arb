@@ -213,6 +213,19 @@
   "selectAll": "Select all",
   "deselectAll": "Deselect all",
   "reorderStickers": "Reorder stickers",
+  "moveToPack": "Move to another pack",
+  "movingStickers": "Moving stickers",
+  "stickersMoved": "{count, plural, =1{1 sticker moved to {pack}} other{{count} stickers moved to {pack}}}",
+  "@stickersMoved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "pack": {
+        "type": "String"
+      }
+    }
+  },
   "exportSelected": "Export selected",
   "exportComplete": "Export complete",
   "includeEditData": "Include edit data",

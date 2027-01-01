@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -80,12 +81,15 @@ Future<File?> _findEditorFile(
 /// Returns the rewritten data, or null when the data or its background can't
 /// be found or parsed. The sticker is then kept without editor data, and can
 /// still be edited using its image as background.
+///
+/// With [throwsIfNotCopied] it throws when the files are there but can't be copied, for when the originals get deleted.
 Future<Map<String, dynamic>?> _copyEditorData(
   String editorDataPath,
   String targetBase, {
   required String Function(String fileName) pathFor,
   required String root,
   bool absoluteAllowed = false,
+  bool throwsIfNotCopied = false,
 }) async {
   final targetDir = Directory(targetBase);
   try {
@@ -118,6 +122,7 @@ Future<Map<String, dynamic>?> _copyEditorData(
     try {
       if (await targetDir.exists()) await targetDir.delete(recursive: true);
     } catch (_) {}
+    if (throwsIfNotCopied && e is FileSystemException) rethrow;
     return null;
   }
 }
@@ -125,7 +130,9 @@ Future<Map<String, dynamic>?> _copyEditorData(
 /// Copies the sound at [source] to [targetBase] followed by its extension, and returns the path of the copy.
 ///
 /// Returns null if WhatsApp wouldn't accept it, as it would then reject the whole pack.
-Future<String?> _copySound(String source, String targetBase) async {
+///
+/// With [throwsIfNotCopied] it throws when it can't be copied, for when the original gets deleted.
+Future<String?> _copySound(String source, String targetBase, {bool throwsIfNotCopied = false}) async {
   try {
     final bytes = await File(source).readAsBytes();
     final issue = validateSound(bytes, fileName: source);
@@ -135,6 +142,7 @@ Future<String?> _copySound(String source, String targetBase) async {
     return target;
   } catch (e) {
     debugPrint("Couldn't copy sound $source: $e");
+    if (throwsIfNotCopied && e is FileSystemException) rethrow;
     return null;
   }
 }
@@ -906,6 +914,93 @@ Future<void> addToPack(
   await pack.onEdit();
   // Only deleted once packs.json no longer refers to them.
   if (replaced != null) await deleteStickerFiles(replaced);
+}
+
+/// Moves [stickers] from the pack [from] to the end of the pack [to], and saves the packs.
+///
+/// Their files are copied first and only deleted once packs.json refers to the copies, so no sticker is lost if this
+/// fails or the app stops. Nothing changes if it throws.
+Future<void> moveStickers(
+  List<Sticker> stickers,
+  StickerPack from,
+  StickerPack to, {
+  OnProgress? onProgress,
+}) async {
+  if (from.animated != to.animated) throw ArgumentError("Static and animated stickers can't be mixed");
+  void checkRoom() {
+    if (to.stickers.length + stickers.length > 30) throw ArgumentError("The pack would have more than 30 stickers");
+  }
+
+  checkRoom();
+  await cleanUpFinished();
+  await Directory(to.directory).create(recursive: true);
+
+  final copies = <Sticker>[];
+  try {
+    for (final sticker in stickers) {
+      onProgress?.call(copies.length / stickers.length);
+      final name = "${to.stickers.length + copies.length}_${uid()}";
+      final base = "${to.directory}/$name";
+      // With the editor data before it exists, so that all of it is deleted if copying fails.
+      final copy = Sticker("$base.webp", sticker.emojis, "$base.json");
+      copies.add(copy);
+      await File(sticker.source).copy(copy.source);
+      final sound = sticker.sound;
+      if (sound != null && await File(sound).exists()) {
+        copy.sound = await _copySound(sound, base, throwsIfNotCopied: true);
+      }
+      final editorData = sticker.editorData;
+      final hasEditorData =
+          editorData != null &&
+          await File(editorData).exists() &&
+          await _copyEditorData(
+                editorData,
+                base,
+                pathFor: (file) => "${to.id}/$name/$file",
+                root: packsDir,
+                absoluteAllowed: true,
+                throwsIfNotCopied: true,
+              ) !=
+              null;
+      if (!hasEditorData) copy.editorData = null;
+    }
+    // Something shared with the app meanwhile can have been added, or have led back to the list, where packs are deleted.
+    checkRoom();
+    if (!packs.contains(from) || !packs.contains(to)) throw StateError("The pack was deleted");
+  } catch (_) {
+    await Future.wait(copies.map(deleteStickerFiles));
+    rethrow;
+  }
+
+  final moved = [
+    // From first to last, to put them back in the same places.
+    for (final (index, sticker) in from.stickers.indexed)
+      if (stickers.contains(sticker)) (index, sticker),
+  ];
+  final previousVersion = from.imageDataVersion;
+  final previousTargetVersion = to.imageDataVersion;
+  final previousTray = from.trayIcon;
+  to.stickers.addAll(copies);
+  from.stickers.removeWhere(stickers.contains);
+  // Older versions used a sticker as tray icon.
+  if (stickers.any((sticker) => sticker.source == from.trayIcon)) from.trayIcon = null;
+  // Saved at once, so packs.json never holds a sticker twice or not at all.
+  from.markEdited();
+  try {
+    await to.onEdit();
+  } catch (_) {
+    to.stickers.removeWhere(copies.contains);
+    for (final (index, sticker) in moved) {
+      from.stickers.insert(min(index, from.stickers.length), sticker);
+    }
+    from.trayIcon = previousTray;
+    from.imageDataVersion = previousVersion;
+    to.imageDataVersion = previousTargetVersion;
+    await Future.wait(copies.map(deleteStickerFiles));
+    rethrow;
+  }
+  await Future.wait(stickers.map(deleteStickerFiles));
+  StickerPreviews.createAll([to]);
 }
 
 /// Makes a copy of [sound] the sound of [sticker], or removes it if it's null, and saves the packs.

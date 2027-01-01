@@ -17,6 +17,8 @@ import 'package:stickers/src/dialogs/delete_confirm_dialog.dart';
 import 'package:stickers/src/dialogs/edit_pack_dialog.dart';
 import 'package:stickers/src/dialogs/keyboard_gif_sheet.dart';
 import 'package:stickers/src/dialogs/link_dialog.dart';
+import 'package:stickers/src/dialogs/progress_dialog.dart';
+import 'package:stickers/src/dialogs/select_pack_dialog.dart';
 import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/dialogs/error_dialog.dart';
 import 'package:stickers/src/dialogs/export_pack_dialog.dart';
@@ -52,6 +54,10 @@ class StickerPackPageState extends State<StickerPackPage> {
   static const int _maxStickers = 30;
 
   bool _importing = false;
+
+  /// Whether stickers are being moved to another pack. The page does nothing else meanwhile, as their indices change.
+  bool _isMoving = false;
+
   final Set<int> _selectedIndices = <int>{};
   final GlobalKey<NestedScrollViewState> _nestedKey = GlobalKey<NestedScrollViewState>();
 
@@ -249,6 +255,47 @@ class StickerPackPageState extends State<StickerPackPage> {
     await Future.wait(removed.map((entry) => deleteStickerFiles(entry.$2)));
   }
 
+  Future<void> _moveSelectedStickers() async {
+    final selected = [
+      for (final (index, sticker) in _stickers.indexed)
+        if (_selectedIndices.contains(index)) sticker,
+    ];
+    final target = await showDialog<StickerPack>(
+      context: context,
+      builder: (context) => SelectPackDialog(source: widget.pack, count: selected.length),
+    );
+    if (target == null || !mounted) return;
+    setState(() {
+      _selectedIndices.clear();
+      _isMoving = true;
+    });
+    // Undoing would put stickers back while the others are being moved.
+    _dismissUndo();
+    final localizations = AppLocalizations.of(context)!;
+    try {
+      await runWithProgress(
+        Navigator.of(context, rootNavigator: true),
+        title: localizations.movingStickers,
+        task: (onProgress) => moveStickers(selected, widget.pack, target, onProgress: onProgress),
+      );
+    } catch (e) {
+      debugPrint("Couldn't move stickers: $e");
+      if (!mounted) return;
+      setState(() => _isMoving = false);
+      await showDialog<void>(
+        context: context,
+        builder: (context) => ErrorDialog(title: localizations.error, message: "$e"),
+      );
+      return;
+    }
+    homeState?.update();
+    if (!mounted) return;
+    setState(() => _isMoving = false);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(localizations.stickersMoved(selected.length, target.title))));
+  }
+
   Future<void> _editPack() async {
     await showDialog<void>(
       context: context,
@@ -292,11 +339,13 @@ class StickerPackPageState extends State<StickerPackPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AbsorbPointer(absorbing: _isMoving, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
 
     return PopScope(
-      canPop: !_isSelectionMode && !_isReorderMode,
+      canPop: !_isSelectionMode && !_isReorderMode && !_isMoving,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) {
           // Opening the pack again shows another page, which undoing would not update.
@@ -406,6 +455,11 @@ class StickerPackPageState extends State<StickerPackPage> {
     final localizations = AppLocalizations.of(context)!;
     if (_isSelectionMode) {
       return [
+        SquareAction(
+          icon: Icons.drive_file_move_outline,
+          tooltip: localizations.moveToPack,
+          onPressed: packsToMoveTo(widget.pack).isEmpty ? null : _moveSelectedStickers,
+        ),
         FilledButton.tonal(
           onPressed: _exportSelectedStickers,
           child: FittedLabel(localizations.export),
