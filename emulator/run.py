@@ -696,16 +696,19 @@ def reliability():
 def drags():
     """Not a check: how often dragging a pack by its handle does nothing, and what the app got then."""
     seed()
+    print(f"    navigation mode {shell('settings get secure navigation_mode').strip()}, {shell('wm size').strip()}, {shell('wm density').strip()}")
     results = {"just entered": [], "again": []}
     for attempt in range(40):
-        kind = "just entered" if attempt % 2 == 0 else "again"
-        if kind == "just entered":
+        if not exists("text", "Done"):
+            kind = "just entered"
             tap("tooltip", "Reorder packs")
             where("text", "Done")
             settle()
             if attempt % 4 == 0:
                 shot("drags")
-        before = order()
+        else:
+            kind = "again"
+        before, started = order(), ask("started")
         first, third = where("icon", HANDLE, 0), where("icon", HANDLE, 2)
         ask("events"), ask("moves")
         shell(f"input swipe {first['x']:.0f} {first['y']:.0f} {third['x']:.0f} {third['y'] + third['h']:.0f} 1500")
@@ -714,12 +717,20 @@ def drags():
         while order() != expected and time.time() < end:
             time.sleep(0.2)
         after = order()
-        results[kind].append("ok" if after == expected else "nothing" if after == before else "elsewhere")
-        if after != expected:
+        until(lambda: ask("started"), "the app to answer", 60)
+        same = ask("started") == started
+        result = "ok" if after == expected else "app started again" if not same else "nothing" if after == before else "elsewhere"
+        results[kind].append(result)
+        if result != "ok":
             got = ask("moves")
-            print(f"    {attempt} {kind}: {before} became {after}; from {first} to {third}; {ask('events')}; {len(got)} moves: {got[:4]} ... {got[-3:]}")
-        if kind == "again":
-            tap("text", "Done")
+            print(f"    {attempt} {kind}, {result}: {before[:3]} became {after[:3]}; from {first['y']:.0f} to {third['y']:.0f}; {ask('events')}; "
+                  f"{len(got)} moves: {got[:4]} ... {got[-3:]}; reordering: {exists('text', 'Done')}")
+            log = adb("logcat", "-d", "-v", "time", fail=False).split("\n")
+            for line in [x for x in log if re.search(r"Relaunch|relaunch|config changes|am_|EdgeBack|ANR|has died|Killing", x)][-6:]:
+                print(f"        {line[:220]}")
+        if attempt % 2:
+            if exists("text", "Done"):
+                tap("text", "Done")
             where("text", "Create Pack")
             settle()
     for kind, found in results.items():

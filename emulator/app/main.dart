@@ -27,6 +27,7 @@ void main() async {
     errors.add("$error\n${"$stack".split("\n").take(8).join("\n")}");
     return false;
   };
+  debugPrint("Started at $startedAt");
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8765);
   server.listen((request) async {
     Object? result;
@@ -62,6 +63,9 @@ int downs = 0, ups = 0;
 final events = <List<Object>>[];
 final moves = <List<int>>[];
 
+/// Differs each time the app starts, also when Android only starts its activity again.
+final startedAt = DateTime.now().millisecondsSinceEpoch;
+
 Future<Object?> handle(Uri uri) async {
   final query = uri.queryParameters;
   switch (uri.path) {
@@ -76,6 +80,8 @@ Future<Object?> handle(Uri uri) async {
       final result = events.toList();
       events.clear();
       return result;
+    case "/started":
+      return startedAt;
     case "/moves":
       final result = moves.toList();
       moves.clear();
