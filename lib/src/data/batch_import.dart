@@ -9,18 +9,8 @@ import 'package:stickers/src/util.dart';
 
 /// Converts the whole image to a sticker without trimming its content.
 Future<Uint8List> prepareUncroppedSticker(String path) async {
-  // The descriptor reads the dimensions from the header without decoding pixels.
-  final buffer = await ImmutableBuffer.fromFilePath(path);
-  final ImageDescriptor descriptor;
-  try {
-    descriptor = await ImageDescriptor.encoded(buffer);
-  } finally {
-    buffer.dispose();
-  }
-  final width = descriptor.width;
-  final height = descriptor.height;
-  descriptor.dispose();
-  return cropStickerFile(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), path, 0);
+  final size = await readImageSize(path);
+  return cropStickerFile(Offset.zero & size, path, 0);
 }
 
 /// Writes the entire batch before publishing it to the pack. A failure rolls

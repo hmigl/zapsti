@@ -33,12 +33,24 @@ class CropPage extends StatefulWidget {
 }
 
 class _CropPageState extends State<CropPage> {
-  late final _image = FileImage(File(widget.imagePath));
+  /// Longest side of the image shown, as a photo takes up to 200 MB of memory at its full size.
+  ///
+  /// A quarter of it still has as many pixels as a sticker. The sticker itself is cropped from the original file.
+  static const _previewSide = 2048;
+
+  late final ImageProvider _image = ResizeImage(
+    FileImage(File(widget.imagePath)),
+    width: _previewSide,
+    height: _previewSide,
+    policy: ResizeImagePolicy.fit,
+  );
   late final _imageListener = ImageStreamListener(_onImage, onError: _onImageError);
   ImageStream? _imageStream;
 
-  /// Size of the image in pixels, once it's loaded.
+  /// Size of the original image in pixels, once the one shown is loaded.
   Size? _imageSize;
+
+  late final Size _originalSize;
 
   /// Clockwise, and not limited to a full turn.
   int _quarterTurns = 0;
@@ -53,10 +65,21 @@ class _CropPageState extends State<CropPage> {
   void initState() {
     super.initState();
     if (_isSupported) {
-      _imageStream = _image.resolve(ImageConfiguration.empty)..addListener(_imageListener);
+      _load();
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showUnsupported());
     }
+  }
+
+  Future<void> _load() async {
+    try {
+      _originalSize = await readImageSize(widget.imagePath);
+    } catch (error, stackTrace) {
+      _onImageError(error, stackTrace);
+      return;
+    }
+    if (!mounted) return;
+    _imageStream = _image.resolve(ImageConfiguration.empty)..addListener(_imageListener);
   }
 
   Future<void> _showUnsupported() async {
@@ -66,12 +89,10 @@ class _CropPageState extends State<CropPage> {
   }
 
   void _onImage(ImageInfo info, bool synchronousCall) {
-    final size = Size(info.image.width.toDouble(), info.image.height.toDouble());
     info.dispose();
     // Animated images call this for each frame.
-    if (size == _imageSize) return;
-    _imageSize = size;
-    if (!synchronousCall) setState(() {});
+    if (_imageSize != null) return;
+    setState(() => _imageSize = _originalSize);
   }
 
   void _onImageError(Object error, StackTrace? stackTrace) {

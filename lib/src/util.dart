@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -309,6 +310,20 @@ bool _hasExtension(String filePath, Set<String> extensions) {
 bool isSupportedVideo(String filePath) => _hasExtension(filePath, supportedVideoExtensions);
 
 bool isSupportedImage(String filePath) => _hasExtension(filePath, supportedImageExtensions);
+
+/// Reads the size of the image at [path], rotated like it's shown, from its header without decoding any pixels.
+Future<Size> readImageSize(String path) async {
+  final buffer = await ui.ImmutableBuffer.fromFilePath(path);
+  final ui.ImageDescriptor descriptor;
+  try {
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+  } finally {
+    buffer.dispose();
+  }
+  final size = Size(descriptor.width.toDouble(), descriptor.height.toDouble());
+  descriptor.dispose();
+  return size;
+}
 
 bool isGif(String filePath) => _hasExtension(filePath, const {'gif'});
 
