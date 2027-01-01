@@ -120,6 +120,10 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
                 .addOption("--max-filesize", "$MAX_BYTES")
                 // Stickers are 512 pixels wide, and all devices can decode H.264.
                 .addOption("-S", if (X.containsMatchIn(url)) "res:720,proto,vcodec:h264,acodec:aac" else "res:720,vcodec:h264,acodec:aac")
+                // Some sites only have streams made of many small files, which are downloaded one by one by default.
+                .addOption("--concurrent-fragments", "$CONCURRENT_FRAGMENTS")
+                // Without a wait, all tries are used up at once if the site refuses that many connections.
+                .addOption("--retry-sleep", "fragment:exp=0.25:8")
                 .addOption("--merge-output-format", "mp4")
                 .addOption("-o", File(directory, "video.%(ext)s").path)
             // Repeated, as cancel does nothing if yt-dlp is just being started.
@@ -267,6 +271,7 @@ class LinkDownloader(context: Context, messenger: BinaryMessenger, private val s
 
         const val MAX_SECONDS = 600
         const val MAX_BYTES = 200 * 1024 * 1024L
+        const val CONCURRENT_FRAGMENTS = 4
         const val UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000L
         const val RETRY_INTERVAL_MS = 60 * 60 * 1000L
         const val MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000L
