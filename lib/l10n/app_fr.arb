@@ -145,6 +145,7 @@
   "deselectAll": "Tout désélectionner",
   "reorderStickers": "Réorganiser les stickers",
   "moveToPack": "Déplacer vers un autre pack",
+  "movingStickers": "Déplacement des stickers",
   "stickersMoved": "{count, plural, =1{1 sticker déplacé vers {pack}} other{{count} stickers déplacés vers {pack}}}",
   "exportSelected": "Exporter la sélection",
   "exportComplete": "Exportation terminée",

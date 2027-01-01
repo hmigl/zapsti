@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -919,15 +920,25 @@ Future<void> addToPack(
 ///
 /// Their files are copied first and only deleted once packs.json refers to the copies, so no sticker is lost if this
 /// fails or the app stops. Nothing changes if it throws.
-Future<void> moveStickers(List<Sticker> stickers, StickerPack from, StickerPack to) async {
+Future<void> moveStickers(
+  List<Sticker> stickers,
+  StickerPack from,
+  StickerPack to, {
+  OnProgress? onProgress,
+}) async {
   if (from.animated != to.animated) throw ArgumentError("Static and animated stickers can't be mixed");
-  if (to.stickers.length + stickers.length > 30) throw ArgumentError("The pack would have more than 30 stickers");
+  void checkRoom() {
+    if (to.stickers.length + stickers.length > 30) throw ArgumentError("The pack would have more than 30 stickers");
+  }
+
+  checkRoom();
   await cleanUpFinished();
   await Directory(to.directory).create(recursive: true);
 
   final copies = <Sticker>[];
   try {
     for (final sticker in stickers) {
+      onProgress?.call(copies.length / stickers.length);
       final name = "${to.stickers.length + copies.length}_${uid()}";
       final base = "${to.directory}/$name";
       // With the editor data before it exists, so that all of it is deleted if copying fails.
@@ -953,17 +964,41 @@ Future<void> moveStickers(List<Sticker> stickers, StickerPack from, StickerPack 
               null;
       if (!hasEditorData) copy.editorData = null;
     }
+    // Something shared with the app meanwhile can have been added, or have led back to the list, where packs are deleted.
+    checkRoom();
+    if (!packs.contains(from) || !packs.contains(to)) throw StateError("The pack was deleted");
   } catch (_) {
     await Future.wait(copies.map(deleteStickerFiles));
     rethrow;
   }
 
+  final moved = [
+    // From first to last, to put them back in the same places.
+    for (final (index, sticker) in from.stickers.indexed)
+      if (stickers.contains(sticker)) (index, sticker),
+  ];
+  final previousVersion = from.imageDataVersion;
+  final previousTargetVersion = to.imageDataVersion;
+  final previousTray = from.trayIcon;
   to.stickers.addAll(copies);
   from.stickers.removeWhere(stickers.contains);
   // Older versions used a sticker as tray icon.
   if (stickers.any((sticker) => sticker.source == from.trayIcon)) from.trayIcon = null;
-  // Both packs change before the first save, so packs.json never holds a sticker twice or not at all.
-  await Future.wait([to.onEdit(), from.onEdit()]);
+  // Saved at once, so packs.json never holds a sticker twice or not at all.
+  from.markEdited();
+  try {
+    await to.onEdit();
+  } catch (_) {
+    to.stickers.removeWhere(copies.contains);
+    for (final (index, sticker) in moved) {
+      from.stickers.insert(min(index, from.stickers.length), sticker);
+    }
+    from.trayIcon = previousTray;
+    from.imageDataVersion = previousVersion;
+    to.imageDataVersion = previousTargetVersion;
+    await Future.wait(copies.map(deleteStickerFiles));
+    rethrow;
+  }
   await Future.wait(stickers.map(deleteStickerFiles));
   StickerPreviews.createAll([to]);
 }

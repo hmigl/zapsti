@@ -148,6 +148,7 @@
   "deselectAll": "Снять выбор",
   "reorderStickers": "Изменить порядок стикеров",
   "moveToPack": "Переместить в другой набор",
+  "movingStickers": "Перемещение стикеров...",
   "stickersMoved": "Перемещено стикеров в {pack}: {count}",
   "exportSelected": "Экспортировать выбранные",
   "exportComplete": "Экспорт завершён",

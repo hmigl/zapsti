@@ -9,6 +9,7 @@ import 'package:stickers/src/data/load_store.dart';
 import 'package:stickers/src/data/sticker.dart';
 import 'package:stickers/src/data/sticker_pack.dart';
 import 'package:stickers/src/dialogs/select_pack_dialog.dart';
+import 'package:stickers/src/dialogs/sticker_dialog.dart';
 import 'package:stickers/src/globals.dart';
 import 'package:stickers/src/pages/sticker_pack_page.dart';
 import 'package:stickers/src/settings/settings.dart';
@@ -50,6 +51,10 @@ void main() {
     }
     return StickerPack(id, "a", id, stickers, "1", animated);
   }
+
+  // Saves wait for the previous one, which can't finish in the zone of a test that is over. So widget tests end with one
+  // outside of it.
+  Future<void> endSaves(WidgetTester tester) => tester.runAsync(() => savePacks(packs));
 
   test("stickers are moved with their files, emojis and editor data", () async {
     final from = pack("from", 3);
@@ -125,6 +130,51 @@ void main() {
     expect(from.stickers, hasLength(2));
   });
 
+  test("a sticker added to the other pack meanwhile doesn't make it too full", () async {
+    final from = pack("from", 2);
+    final to = pack("to", 28);
+    packs = [from, to];
+    final added = Sticker("$packsDir/to/added.webp", ["😀"], null);
+    final moving = moveStickers(from.stickers.toList(), from, to, onProgress: (_) {
+      if (!to.stickers.contains(added)) to.stickers.add(added);
+    });
+    await expectLater(moving, throwsArgumentError);
+    expect([from.stickers.length, to.stickers.length], [2, 29]);
+    expect(from.stickers.every((sticker) => File(sticker.source).existsSync()), isTrue);
+    expect(Directory(to.directory).listSync(), hasLength(28));
+  });
+
+  test("stickers stay when the other pack is deleted meanwhile", () async {
+    final from = pack("from", 2);
+    final to = pack("to", 1);
+    packs = [from, to];
+    await expectLater(
+      moveStickers(from.stickers.toList(), from, to, onProgress: (_) => packs.remove(to)),
+      throwsStateError,
+    );
+    expect(from.stickers, hasLength(2));
+    expect(from.stickers.every((sticker) => File(sticker.source).existsSync()), isTrue);
+  });
+
+  test("nothing changes if the packs can't be saved", () async {
+    final from = pack("from", 3);
+    final to = pack("to", 1);
+    packs = [from, to];
+    from.trayIcon = from.stickers[1].source;
+    final before = jsonEncode(packs.map((pack) => pack.toJson()).toList());
+    // Can't be written to.
+    final blocked = Directory("$packsDir/packs.json.tmp")..createSync();
+    final moved = [from.stickers[0], from.stickers[1]];
+    await expectLater(moveStickers(moved, from, to), throwsA(isA<FileSystemException>()));
+    expect(jsonEncode(packs.map((pack) => pack.toJson()).toList()), before);
+    expect(from.stickers.every((sticker) => File(sticker.source).existsSync()), isTrue);
+    expect(Directory(to.directory).listSync(), hasLength(1));
+
+    blocked.deleteSync();
+    await moveStickers(moved, from, to);
+    expect([from.stickers.length, to.stickers.length], [1, 3]);
+  });
+
   testWidgets("only packs that can hold the stickers can be chosen", (tester) async {
     final source = StickerPack("Source", "a", "source", [], "1", false);
     packs = [
@@ -166,6 +216,53 @@ void main() {
     expect(find.text("2 of 30 stickers"), findsOneWidget);
     expect(from.stickers.map((sticker) => sticker.source), ["$packsDir/from/0.webp", "$packsDir/from/2.webp"]);
     expect(to.stickers, hasLength(2));
+    await endSaves(tester);
+  });
+
+  testWidgets("the pack can't be changed or left while its stickers are being moved", (tester) async {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+    final from = pack("from", 3);
+    final to = pack("to", 1);
+    packs = [from, to];
+    await tester.pumpWidget(app(const Scaffold()));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(MaterialPageRoute<void>(builder: (_) => StickerPackPage(from, () {})));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byType(StickerThumbnail).at(0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip("Move to another pack"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("to"));
+    // The dialog to choose it is gone, but not enough time has passed for the one with the progress. Files need real
+    // time, so they are still being copied.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(SelectPackDialog), findsNothing);
+    expect(find.text("Moving stickers"), findsNothing);
+    await tester.tap(find.byType(StickerThumbnail).at(2), warnIfMissed: false);
+    await tester.longPress(find.byType(StickerThumbnail).at(1), warnIfMissed: false);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(StickerDialog), findsNothing);
+    expect(find.text("1 selected"), findsNothing);
+    expect(find.byType(StickerPackPage), findsOneWidget);
+    expect(find.text("Moving stickers"), findsOneWidget);
+    expect(from.stickers, hasLength(3));
+
+    for (var i = 0; i < 50; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.text("Moving stickers"), findsNothing);
+    expect(from.stickers, hasLength(2));
+    await tester.tap(find.byType(StickerThumbnail).at(0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(StickerDialog), findsOneWidget);
+    await endSaves(tester);
   });
 
   testWidgets("without another pack of the same kind there is nowhere to move them", (tester) async {

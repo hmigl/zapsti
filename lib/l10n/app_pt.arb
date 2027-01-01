@@ -145,6 +145,7 @@
   "deselectAll": "Desmarcar tudo",
   "reorderStickers": "Reordenar figurinhas",
   "moveToPack": "Mover para outro pacote",
+  "movingStickers": "Movendo figurinhas",
   "stickersMoved": "{count, plural, =1{1 figurinha movida para {pack}} other{{count} figurinhas movidas para {pack}}}",
   "exportSelected": "Exportar selecionadas",
   "exportComplete": "Exportação concluída",

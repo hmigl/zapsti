@@ -83,9 +83,12 @@ class StickerPack {
 
   /// Increments the version so WhatsApp picks up the changes, then saves the packs.
   Future<void> onEdit() {
-    imageDataVersion = (int.parse(imageDataVersion) + 1).toString();
+    markEdited();
     return savePacks(packs);
   }
+
+  /// Increments the version like [onEdit], for when the packs are saved later.
+  void markEdited() => imageDataVersion = (int.parse(imageDataVersion) + 1).toString();
 
   /// Paths are stored relative to [packsDir].
   Map<String, Object?> toJson() {
